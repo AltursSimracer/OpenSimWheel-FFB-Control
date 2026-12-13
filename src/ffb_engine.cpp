@@ -266,8 +266,21 @@ void FfbEngine::poll_inputs() {
             eff.direction = 0x4000;
             eff.replay.length = 200;
             // Coppia proporzionale + spinta minima per vincere l'attrito fino a 0.0°
-            float mag = std::clamp(std::fabs(err) * 28000.0f + 4200.0f, 4200.0f, 16500.0f);
-            eff.u.constant.level = static_cast<int16_t>(err > 0.0f ? -mag : mag);
+            static float prev_abs_err = 999.0f;
+            static int bad_ticks = 0;
+            if (centering_ticks_ == 1) { prev_abs_err = std::fabs(err); bad_ticks = 0; }
+            if (std::fabs(err) > prev_abs_err + 0.015f) bad_ticks++;
+            else bad_ticks = 0;
+            prev_abs_err = std::fabs(err);
+            if (bad_ticks >= 3) {
+                centering_active_ = false;
+                erase_effect(eff_test_id_);
+                erase_effect(eff_center_damper_id_);
+                last_status_ = "Sicurezza: centraggio interrotto automaticamente.";
+                return;
+            }
+            float mag = std::clamp(std::fabs(err) * 9000.0f + 1800.0f, 1800.0f, 5200.0f);
+            eff.u.constant.level = static_cast<int16_t>(err > 0.0f ? mag : -mag);
             if (ioctl(selected_wheel_fd_, EVIOCSFF, &eff) == 0) {
                 eff_test_id_ = eff.id;
                 struct input_event play{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };

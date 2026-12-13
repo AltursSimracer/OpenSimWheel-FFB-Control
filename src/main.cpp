@@ -1,0 +1,236 @@
+// Copyright (C) 2026 Alex (OpenSimWheel)
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ffb_engine.hpp"
+
+#include "imgui.h"
+#include "imgui_impl_glfw.h"
+#include "imgui_impl_opengl3.h"
+#include <GLFW/glfw3.h>
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+int main() {
+    if (!glfwInit()) return 1;
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+
+    GLFWwindow* window = glfwCreateWindow(880, 620, "OpenSimWheel FFB Control v1.0.0 — Linux Direct Drive & Wheel Manager", nullptr, nullptr);
+    if (!window) { glfwTerminate(); return 1; }
+    glfwMakeContextCurrent(window);
+    glfwSwapInterval(1);
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGui::GetIO().IniFilename = nullptr;
+    ImGui::StyleColorsDark();
+
+    ImGuiStyle& st = ImGui::GetStyle();
+    st.WindowRounding = 8.0f;
+    st.FrameRounding = 6.0f;
+    st.GrabRounding = 6.0f;
+    st.FramePadding = ImVec2(10.0f, 6.0f);
+    st.Colors[ImGuiCol_WindowBg] = ImVec4(0.055f, 0.075f, 0.105f, 1.0f);
+    st.Colors[ImGuiCol_ChildBg]  = ImVec4(0.080f, 0.110f, 0.155f, 1.0f);
+    st.Colors[ImGuiCol_Button]   = ImVec4(0.14f, 0.24f, 0.36f, 1.0f);
+    st.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.06f, 0.52f, 0.82f, 1.0f);
+
+    ImGui_ImplGlfw_InitForOpenGL(window, true);
+    ImGui_ImplOpenGL3_Init("#version 130");
+
+    osw_ffb::FfbEngine engine;
+
+    int gain_pct = 85;
+    int auto_pct = 0;
+    int range_deg = 900;
+    int damper_pct = 15;
+    int friction_pct = 10;
+    int spring_pct = 0;
+    char profile_buf[64] = "GT3_540";
+
+    if (engine.selected_wheel_idx() >= 0) {
+        range_deg = engine.devices()[engine.selected_wheel_idx()].current_range;
+        engine.set_gain(gain_pct);
+        engine.set_autocenter(auto_pct);
+    }
+
+    while (!glfwWindowShouldClose(window)) {
+        glfwPollEvents();
+        engine.poll_inputs();
+
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplGlfw_NewFrame();
+        ImGui::NewFrame();
+
+        ImGui::SetNextWindowPos(ImVec2(0, 0));
+        ImGui::SetNextWindowSize(ImVec2(880, 620));
+        ImGui::Begin("##MainFFB", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+
+        ImGui::TextColored(ImVec4(0.0f, 0.90f, 1.0f, 1.0f), "OPENSIMWHEEL FFB CONTROL");
+        ImGui::SameLine();
+        ImGui::TextDisabled("Linux Direct Drive & Steering Wheel Manager (evdev / PIDFF)");
+        ImGui::SameLine(735.0f);
+        if (ImGui::Button("SCANSIONA USB", ImVec2(130.0f, 26.0f))) engine.scan_devices();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        const auto& devs = engine.devices();
+        int sel = engine.selected_wheel_idx();
+        std::string preview = (sel >= 0 && sel < static_cast<int>(devs.size()))
+            ? (devs[sel].name + "  [" + devs[sel].driver + (devs[sel].has_ff ? " - FFB ATTIVO]" : " - INPUT]"))
+            : "Nessuna periferica rilevata";
+
+        ImGui::SetNextItemWidth(635.0f);
+        if (ImGui::BeginCombo("Periferica", preview.c_str())) {
+            for (int i = 0; i < static_cast<int>(devs.size()); ++i) {
+                std::string lbl = devs[i].name + " (" + devs[i].event_path + " | " + devs[i].driver + ")";
+                if (ImGui::Selectable(lbl.c_str(), i == sel)) {
+                    engine.select_wheel(i);
+                    range_deg = devs[i].current_range;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.25f, 0.85f, 0.45f, 1.0f), "Periferiche: %d", static_cast<int>(devs.size()));
+        ImGui::Spacing();
+
+        ImGui::BeginChild("##LeftControls", ImVec2(460.0f, 445.0f), true);
+        ImGui::TextColored(ImVec4(0.25f, 0.75f, 0.98f, 1.0f), "1. ANGOLO DI ROTAZIONE & FORZA FFB");
+        ImGui::Spacing();
+
+        if (ImGui::SliderInt("Angolo (deg)", &range_deg, 180, 1440, "%d deg")) engine.set_rotation_range(range_deg);
+        const int presets[] = { 270, 360, 540, 720, 900, 1080 };
+        for (int p : presets) {
+            char b[16];
+            std::snprintf(b, sizeof(b), "%d", p);
+            if (ImGui::Button(b, ImVec2(67.0f, 24.0f))) { range_deg = p; engine.set_rotation_range(range_deg); }
+            if (p != 1080) ImGui::SameLine(0.0f, 6.0f);
+        }
+
+        ImGui::Spacing();
+        if (ImGui::SliderInt("Forza FFB (Gain)", &gain_pct, 0, 100, "%d%%")) engine.set_gain(gain_pct);
+        if (ImGui::SliderInt("Autocenter", &auto_pct, 0, 100, "%d%%")) engine.set_autocenter(auto_pct);
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+        ImGui::TextColored(ImVec4(0.25f, 0.75f, 0.98f, 1.0f), "2. FILTRI DIRECT DRIVE (EFFETTI PASSIVI)");
+        ImGui::Spacing();
+
+        bool eff_changed = false;
+        eff_changed |= ImGui::SliderInt("Damper (Smorz.)", &damper_pct, 0, 100, "%d%%");
+        eff_changed |= ImGui::SliderInt("Friction (Attrito)", &friction_pct, 0, 100, "%d%%");
+        eff_changed |= ImGui::SliderInt("Spring (Molla)", &spring_pct, 0, 100, "%d%%");
+        if (eff_changed) engine.update_passive_effects(damper_pct, friction_pct, spring_pct);
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+        ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.20f, 1.0f), "3. TEST FORCE FEEDBACK SICURO");
+        ImGui::Spacing();
+        if (ImGui::Button("Molla Centrale", ImVec2(128.0f, 28.0f))) engine.run_test_effect(1);
+        ImGui::SameLine();
+        if (ImGui::Button("Cordolo 22Hz", ImVec2(128.0f, 28.0f))) engine.run_test_effect(2);
+        ImGui::SameLine();
+        if (ImGui::Button("Colpo", ImVec2(80.0f, 28.0f))) engine.run_test_effect(3);
+        ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.16f, 0.16f, 1.0f));
+        if (ImGui::Button("STOP", ImVec2(75.0f, 28.0f))) engine.stop_all_effects();
+        ImGui::PopStyleColor();
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+        ImGui::TextColored(ImVec4(0.25f, 0.85f, 0.45f, 1.0f), "4. PROFILI SIMULATORE");
+        ImGui::SetNextItemWidth(225.0f);
+        ImGui::InputText("##ProfName", profile_buf, sizeof(profile_buf));
+        ImGui::SameLine();
+        if (ImGui::Button("SALVA", ImVec2(95.0f, 26.0f))) engine.save_profile(profile_buf, gain_pct, auto_pct, range_deg, damper_pct, friction_pct, spring_pct);
+        ImGui::SameLine();
+        if (ImGui::Button("CARICA", ImVec2(95.0f, 26.0f))) {
+            if (engine.load_profile(profile_buf, gain_pct, auto_pct, range_deg, damper_pct, friction_pct, spring_pct)) {
+                engine.set_gain(gain_pct);
+                engine.set_autocenter(auto_pct);
+                engine.set_rotation_range(range_deg);
+                engine.update_passive_effects(damper_pct, friction_pct, spring_pct);
+            }
+        }
+        ImGui::EndChild();
+
+        ImGui::SameLine(0.0f, 10.0f);
+
+        ImGui::BeginChild("##RightMonitor", ImVec2(390.0f, 445.0f), true);
+        ImGui::TextColored(ImVec4(0.25f, 0.75f, 0.98f, 1.0f), "MONITOR LIVE VOLANTE & PEDALI");
+        ImGui::Spacing();
+
+        const auto& st_in = engine.state();
+        float deg_now = st_in.steer_norm * (range_deg * 0.5f);
+
+        ImVec2 p0 = ImGui::GetCursorScreenPos();
+        float cx = p0.x + 185.0f, cy = p0.y + 82.0f, rad = 68.0f;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddCircle(ImVec2(cx, cy), rad, IM_COL32(60, 85, 115, 255), 48, 8.0f);
+        float ang_rad = (deg_now - 90.0f) * 3.14159265f / 180.0f;
+        ImVec2 rim_pt(cx + std::cos(ang_rad) * rad, cy + std::sin(ang_rad) * rad);
+        dl->AddLine(ImVec2(cx, cy), rim_pt, IM_COL32(0, 229, 255, 255), 4.0f);
+        dl->AddCircleFilled(rim_pt, 7.0f, IM_COL32(250, 204, 21, 255));
+        ImGui::Dummy(ImVec2(370.0f, 168.0f));
+
+        char deg_str[64];
+        std::snprintf(deg_str, sizeof(deg_str), "Sterzo: %+.1f deg  (%.0f%%)", deg_now, st_in.steer_norm * 100.0f);
+        ImGui::Text("%s", deg_str);
+        ImGui::Spacing();
+
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.15f, 0.55f, 0.95f, 1.0f));
+        ImGui::ProgressBar(st_in.clutch_norm, ImVec2(-1, 20.0f), "FRIZIONE");
+        ImGui::PopStyleColor();
+
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.90f, 0.22f, 0.22f, 1.0f));
+        ImGui::ProgressBar(st_in.brake_norm, ImVec2(-1, 20.0f), "FRENO");
+        ImGui::PopStyleColor();
+
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.15f, 0.80f, 0.38f, 1.0f));
+        ImGui::ProgressBar(st_in.throttle_norm, ImVec2(-1, 20.0f), "ACCELERATORE");
+        ImGui::PopStyleColor();
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+        ImGui::Text("Pulsanti / Manettini Premuti: %d", st_in.active_button_count);
+        for (int b = 0; b < 48; ++b) {
+            if (b % 12 != 0) ImGui::SameLine(0.0f, 4.0f);
+            bool on = st_in.buttons[b];
+            ImGui::PushStyleColor(ImGuiCol_Button, on ? ImVec4(0.06f, 0.78f, 0.42f, 1.0f) : ImVec4(0.14f, 0.18f, 0.24f, 1.0f));
+            char bl[8];
+            std::snprintf(bl, sizeof(bl), "%d", b + 1);
+            ImGui::Button(bl, ImVec2(25.0f, 20.0f));
+            ImGui::PopStyleColor();
+        }
+        ImGui::EndChild();
+
+        ImGui::Spacing();
+        ImGui::TextColored(ImVec4(0.95f, 0.82f, 0.30f, 1.0f), "Stato: %s", engine.last_status().c_str());
+
+        ImGui::End();
+        ImGui::Render();
+        int dw, dh;
+        glfwGetFramebufferSize(window, &dw, &dh);
+        glViewport(0, 0, dw, dh);
+        glClearColor(0.055f, 0.075f, 0.105f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        glfwSwapBuffers(window);
+    }
+
+    engine.stop_all_effects();
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui_ImplGlfw_Shutdown();
+    ImGui::DestroyContext();
+    glfwDestroyWindow(window);
+    glfwTerminate();
+    return 0;
+}

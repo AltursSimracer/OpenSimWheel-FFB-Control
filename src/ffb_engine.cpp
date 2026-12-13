@@ -1,0 +1,347 @@
+// Copyright (C) 2026 Alex (OpenSimWheel)
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ffb_engine.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fcntl.h>
+#include <filesystem>
+#include <fstream>
+#include <linux/input.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+namespace fs = std::filesystem;
+
+namespace osw_ffb {
+
+namespace {
+bool test_bit(int bit, const unsigned long* array) {
+    return (array[bit / (8 * sizeof(unsigned long))] >> (bit % (8 * sizeof(unsigned long)))) & 1UL;
+}
+
+std::string trim_str(const std::string& s) {
+    size_t a = s.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos) return "";
+    size_t b = s.find_last_not_of(" \t\r\n");
+    return s.substr(a, b - a + 1);
+}
+
+std::string to_upper(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return s;
+}
+
+std::string find_sysfs_range(const fs::path& event_sysfs) {
+    std::error_code ec;
+    fs::path real_dev = fs::canonical(event_sysfs / "device", ec);
+    if (ec) return "";
+    fs::path parent = real_dev.parent_path();
+    for (int depth = 0; depth < 3 && !parent.empty(); ++depth) {
+        for (const char* cand : { "range", "ffb_range", "wheel_range" }) {
+            fs::path p = parent / cand;
+            if (fs::exists(p, ec)) return p.string();
+        }
+        parent = parent.parent_path();
+    }
+    return "";
+}
+} // namespace
+
+FfbEngine::FfbEngine() { scan_devices(); }
+FfbEngine::~FfbEngine() { stop_all_effects(); close_fds(); }
+
+void FfbEngine::close_fds() {
+    for (int fd : fds_) if (fd >= 0) close(fd);
+    fds_.clear();
+}
+
+void FfbEngine::scan_devices() {
+    stop_all_effects();
+    close_fds();
+    devices_.clear();
+    selected_wheel_ = -1;
+
+    std::vector<fs::path> ev_paths;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator("/dev/input", ec)) {
+        std::string fn = entry.path().filename().string();
+        if (fn.rfind("event", 0) == 0) ev_paths.push_back(entry.path());
+    }
+    std::sort(ev_paths.begin(), ev_paths.end(), [](const fs::path& a, const fs::path& b) {
+        return std::atoi(a.filename().string().c_str() + 5) < std::atoi(b.filename().string().c_str() + 5);
+    });
+
+    for (const auto& evp : ev_paths) {
+        int fd = open(evp.c_str(), O_RDWR | O_NONBLOCK);
+        bool rw = true;
+        if (fd < 0) { fd = open(evp.c_str(), O_RDONLY | O_NONBLOCK); rw = false; }
+        if (fd < 0) continue;
+
+        char name_buf[256] = "Unknown Device";
+        ioctl(fd, EVIOCGNAME(sizeof(name_buf)), name_buf);
+        struct input_id id{};
+        ioctl(fd, EVIOCGID, &id);
+
+        unsigned long ev_bits[(EV_MAX + 7) / 8]{};
+        unsigned long abs_bits[(ABS_MAX + 7) / 8]{};
+        unsigned long key_bits[(KEY_MAX + 7) / 8]{};
+        unsigned long ff_bits[(FF_MAX + 7) / 8]{};
+        ioctl(fd, EVIOCGBIT(0, sizeof(ev_bits)), ev_bits);
+        if (test_bit(EV_ABS, ev_bits)) ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(abs_bits)), abs_bits);
+        if (test_bit(EV_KEY, ev_bits)) ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(key_bits)), key_bits);
+        if (test_bit(EV_FF, ev_bits))  ioctl(fd, EVIOCGBIT(EV_FF, sizeof(ff_bits)), ff_bits);
+
+        bool has_ff = rw && test_bit(EV_FF, ev_bits);
+        bool has_axes = test_bit(ABS_X, abs_bits) || test_bit(ABS_Y, abs_bits) || test_bit(ABS_Z, abs_bits) || test_bit(ABS_RZ, abs_bits);
+        bool has_joy = false;
+        for (int b = BTN_JOYSTICK; b < BTN_DIGI; ++b) if (test_bit(b, key_bits)) { has_joy = true; break; }
+
+        std::string uname = to_upper(name_buf);
+        if (uname.find("KEYBOARD") != std::string::npos || uname.find("MOUSE") != std::string::npos || uname.find("CONSUMER CONTROL") != std::string::npos || uname.find("SYSTEM CONTROL") != std::string::npos || (!has_ff && !has_axes && !has_joy)) {
+            close(fd);
+            continue;
+        }
+
+        InputDeviceInfo info;
+        info.event_path = evp.string();
+        info.name = name_buf;
+        char hex_v[8], hex_p[8];
+        std::snprintf(hex_v, sizeof(hex_v), "%04X", id.vendor);
+        std::snprintf(hex_p, sizeof(hex_p), "%04X", id.product);
+        info.vid = hex_v;
+        info.pid = hex_p;
+
+        fs::path sys_ev = fs::path("/sys/class/input") / evp.filename();
+        info.sysfs_range_path = find_sysfs_range(sys_ev);
+        if (!info.sysfs_range_path.empty()) {
+            std::ifstream rf(info.sysfs_range_path);
+            int rval = 900;
+            if (rf >> rval && rval >= 90 && rval <= 2520) info.current_range = rval;
+        }
+
+        fs::path real_dev = fs::canonical(sys_ev / "device", ec);
+        if (!ec) {
+            fs::path hid_dir = real_dev.parent_path();
+            info.hid_bus_id = hid_dir.filename().string();
+            fs::path drv_link = fs::canonical(hid_dir / "driver", ec);
+            info.driver = ec ? "evdev" : drv_link.filename().string();
+        } else {
+            info.driver = "evdev";
+        }
+
+        info.has_ff = has_ff;
+        if (has_ff) {
+            info.supports_gain       = test_bit(FF_GAIN, ff_bits);
+            info.supports_autocenter = test_bit(FF_AUTOCENTER, ff_bits);
+            info.supports_spring     = test_bit(FF_SPRING, ff_bits);
+            info.supports_damper     = test_bit(FF_DAMPER, ff_bits);
+            info.supports_friction   = test_bit(FF_FRICTION, ff_bits);
+            info.supports_periodic   = test_bit(FF_PERIODIC, ff_bits);
+            info.supports_constant   = test_bit(FF_CONSTANT, ff_bits);
+        }
+
+        devices_.push_back(info);
+        fds_.push_back(fd);
+        if (has_ff && selected_wheel_ < 0) selected_wheel_ = static_cast<int>(devices_.size()) - 1;
+    }
+
+    if (selected_wheel_ < 0 && !devices_.empty()) selected_wheel_ = 0;
+    last_status_ = devices_.empty() ? "Nessun volante/pedale rilevato" : ("Rilevati " + std::to_string(devices_.size()) + " dispositivi sim-racing");
+}
+
+void FfbEngine::select_wheel(int idx) {
+    if (idx >= 0 && idx < static_cast<int>(devices_.size())) {
+        stop_all_effects();
+        selected_wheel_ = idx;
+    }
+}
+
+void FfbEngine::poll_inputs() {
+    for (size_t i = 0; i < fds_.size(); ++i) {
+        int fd = fds_[i];
+        if (fd < 0) continue;
+        struct input_event ev{};
+        while (read(fd, &ev, sizeof(ev)) == static_cast<ssize_t>(sizeof(ev))) {
+            if (ev.type == EV_ABS) {
+                struct input_absinfo abs{};
+                if (ioctl(fd, EVIOCGABS(ev.code), &abs) == 0 && abs.maximum > abs.minimum) {
+                    float n = std::clamp(static_cast<float>(ev.value - abs.minimum) / static_cast<float>(abs.maximum - abs.minimum), 0.0f, 1.0f);
+                    if (ev.code == ABS_X && static_cast<int>(i) == selected_wheel_) state_.steer_norm = n * 2.0f - 1.0f;
+                    else if (ev.code == ABS_Z || ev.code == ABS_GAS || (ev.code == ABS_Y && static_cast<int>(i) != selected_wheel_)) state_.throttle_norm = n;
+                    else if (ev.code == ABS_RZ || ev.code == ABS_BRAKE || (ev.code == ABS_RX && static_cast<int>(i) != selected_wheel_)) state_.brake_norm = n;
+                    else if (ev.code == ABS_RY || (ev.code == ABS_X && static_cast<int>(i) != selected_wheel_)) state_.clutch_norm = n;
+                }
+            } else if (ev.type == EV_KEY) {
+                int idx = -1;
+                if (ev.code >= BTN_JOYSTICK && ev.code < BTN_DIGI) idx = ev.code - BTN_JOYSTICK;
+                else if (ev.code >= BTN_TRIGGER_HAPPY && ev.code < BTN_TRIGGER_HAPPY + 40) idx = 64 + (ev.code - BTN_TRIGGER_HAPPY);
+                if (idx >= 0 && idx < 128) state_.buttons[idx] = (ev.value != 0);
+            }
+        }
+    }
+    int cnt = 0;
+    for (bool b : state_.buttons) if (b) cnt++;
+    state_.active_button_count = cnt;
+}
+
+bool FfbEngine::set_gain(int gain_pct) {
+    if (selected_wheel_ < 0 || selected_wheel_ >= static_cast<int>(fds_.size())) return false;
+    struct input_event ie{ {}, EV_FF, FF_GAIN, static_cast<int32_t>(std::clamp(gain_pct, 0, 100) * 0xFFFF / 100) };
+    if (write(fds_[selected_wheel_], &ie, sizeof(ie)) < 0) { last_status_ = "Errore impostazione FF_GAIN"; return false; }
+    last_status_ = "Forza Generale (Gain): " + std::to_string(gain_pct) + "%";
+    return true;
+}
+
+bool FfbEngine::set_autocenter(int auto_pct) {
+    if (selected_wheel_ < 0 || selected_wheel_ >= static_cast<int>(fds_.size())) return false;
+    struct input_event ie{ {}, EV_FF, FF_AUTOCENTER, static_cast<int32_t>(std::clamp(auto_pct, 0, 100) * 0xFFFF / 100) };
+    if (write(fds_[selected_wheel_], &ie, sizeof(ie)) < 0) { last_status_ = "Autocenter non supportato"; return false; }
+    last_status_ = "Autocenter: " + std::to_string(auto_pct) + "%";
+    return true;
+}
+
+bool FfbEngine::set_rotation_range(int degrees) {
+    if (selected_wheel_ < 0 || selected_wheel_ >= static_cast<int>(devices_.size())) return false;
+    degrees = std::clamp(degrees, 180, 1440);
+    auto& dev = devices_[selected_wheel_];
+    if (!dev.sysfs_range_path.empty()) {
+        std::ofstream rf(dev.sysfs_range_path);
+        if (rf.is_open() && (rf << degrees << "\n").good()) {
+            dev.current_range = degrees;
+            last_status_ = "Angolo rotazione: " + std::to_string(degrees) + "°";
+            return true;
+        }
+        last_status_ = "Permesso negato su sysfs range (esegui installer.sh)";
+        return false;
+    }
+    dev.current_range = degrees;
+    last_status_ = "Scala visiva " + std::to_string(degrees) + "° (per HW range attiva udev hid-universal-pidff)";
+    return false;
+}
+
+void FfbEngine::erase_effect(int& effect_id) {
+    if (effect_id >= 0 && selected_wheel_ >= 0 && selected_wheel_ < static_cast<int>(fds_.size())) {
+        ioctl(fds_[selected_wheel_], EVIOCRMFF, effect_id);
+    }
+    effect_id = -1;
+}
+
+bool FfbEngine::update_passive_effects(int damper_pct, int friction_pct, int spring_pct) {
+    if (selected_wheel_ < 0 || selected_wheel_ >= static_cast<int>(fds_.size())) return false;
+    int fd = fds_[selected_wheel_];
+    const auto& dev = devices_[selected_wheel_];
+    if (!dev.has_ff) return false;
+
+    auto upload_cond = [&](uint16_t type, int pct, int& id_slot) {
+        if (pct <= 0) { erase_effect(id_slot); return; }
+        struct ff_effect eff{};
+        eff.type = type;
+        eff.id = static_cast<int16_t>(id_slot);
+        eff.direction = 0x4000;
+        int16_t coeff = static_cast<int16_t>(std::clamp(pct, 0, 100) * 32767 / 100);
+        eff.u.condition = { 0x7FFF, 0x7FFF, coeff, coeff, 0, 0 };
+        if (ioctl(fd, EVIOCSFF, &eff) == 0) {
+            id_slot = eff.id;
+            struct input_event play{ {}, EV_FF, static_cast<uint16_t>(id_slot), 1 };
+            (void)write(fd, &play, sizeof(play));
+        }
+    };
+
+    if (dev.supports_damper)   upload_cond(FF_DAMPER, damper_pct, eff_damper_id_);
+    if (dev.supports_friction) upload_cond(FF_FRICTION, friction_pct, eff_friction_id_);
+    if (dev.supports_spring)   upload_cond(FF_SPRING, spring_pct, eff_spring_id_);
+    last_status_ = "Filtri DD aggiornati (D:" + std::to_string(damper_pct) + "% F:" + std::to_string(friction_pct) + "% S:" + std::to_string(spring_pct) + "%)";
+    return true;
+}
+
+bool FfbEngine::run_test_effect(int test_type) {
+    if (selected_wheel_ < 0 || selected_wheel_ >= static_cast<int>(fds_.size())) return false;
+    int fd = fds_[selected_wheel_];
+    erase_effect(eff_test_id_);
+    if (test_type == 0) { last_status_ = "Test FFB fermato"; return true; }
+
+    struct ff_effect eff{};
+    eff.id = -1;
+    eff.direction = 0x4000;
+    eff.replay.length = 2200;
+
+    if (test_type == 1) {
+        eff.type = FF_SPRING;
+        eff.u.condition = { 0x7FFF, 0x7FFF, 22000, 22000, 0, 0 };
+        last_status_ = "Test: Molla centrale (2.2s)";
+    } else if (test_type == 2) {
+        eff.type = FF_PERIODIC;
+        eff.u.periodic.waveform = FF_SINE;
+        eff.u.periodic.period = 40;
+        eff.u.periodic.magnitude = 16000;
+        last_status_ = "Test: Vibrazione cordolo 25Hz (2.2s)";
+    } else {
+        eff.type = FF_CONSTANT;
+        eff.u.constant.level = 14000;
+        eff.replay.length = 600;
+        last_status_ = "Test: Coppia laterale (0.6s)";
+    }
+
+    if (ioctl(fd, EVIOCSFF, &eff) == 0) {
+        eff_test_id_ = eff.id;
+        struct input_event play{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };
+        (void)write(fd, &play, sizeof(play));
+        return true;
+    }
+    last_status_ = "Errore invio test FFB";
+    return false;
+}
+
+void FfbEngine::stop_all_effects() {
+    erase_effect(eff_test_id_);
+    erase_effect(eff_damper_id_);
+    erase_effect(eff_friction_id_);
+    erase_effect(eff_spring_id_);
+}
+
+bool FfbEngine::save_profile(const std::string& name, int g, int a, int r, int d, int f, int s) {
+    std::error_code ec;
+    fs::path dir = fs::path(std::getenv("HOME") ? std::getenv("HOME") : ".") / ".config/opensimwheel-ffb";
+    fs::create_directories(dir, ec);
+    std::string clean;
+    for (char c : name) if (std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-') clean.push_back(c);
+    if (clean.empty()) clean = "Default";
+    std::ofstream out(dir / (clean + ".ini"));
+    if (!out.is_open()) return false;
+    out << "gain=" << g << "\nautocenter=" << a << "\nrange=" << r << "\ndamper=" << d << "\nfriction=" << f << "\nspring=" << s << "\n";
+    last_status_ = "Profilo salvato: " + clean;
+    return true;
+}
+
+bool FfbEngine::load_profile(const std::string& name, int& g, int& a, int& r, int& d, int& f, int& s) {
+    fs::path p = fs::path(std::getenv("HOME") ? std::getenv("HOME") : ".") / ".config/opensimwheel-ffb" / (name + ".ini");
+    std::ifstream in(p);
+    if (!in.is_open()) return false;
+    std::string line;
+    while (std::getline(in, line)) {
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = trim_str(line.substr(0, eq));
+        int v = std::atoi(trim_str(line.substr(eq + 1)).c_str());
+        if (k == "gain") g = v; else if (k == "autocenter") a = v; else if (k == "range") r = v;
+        else if (k == "damper") d = v; else if (k == "friction") f = v; else if (k == "spring") s = v;
+    }
+    last_status_ = "Profilo caricato: " + name;
+    return true;
+}
+
+std::vector<std::string> FfbEngine::list_profiles() const {
+    std::vector<std::string> res;
+    std::error_code ec;
+    fs::path dir = fs::path(std::getenv("HOME") ? std::getenv("HOME") : ".") / ".config/opensimwheel-ffb";
+    if (!fs::exists(dir, ec)) return res;
+    for (const auto& entry : fs::directory_iterator(dir, ec)) {
+        if (entry.path().extension() == ".ini") res.push_back(entry.path().stem().string());
+    }
+    std::sort(res.begin(), res.end());
+    return res;
+}
+
+} // namespace osw_ffb

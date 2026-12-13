@@ -60,6 +60,7 @@ int main() {
         return en;
     };
 
+    static bool auto_switch_sim = false;
     int gain_pct = 85;
     int auto_pct = 0;
     int range_deg = 900;
@@ -87,7 +88,6 @@ int main() {
             if (last_ev_count != 0 && cnt != last_ev_count) engine.scan_devices();
             last_ev_count = cnt;
 
-            static bool auto_switch_sim = false;
             static std::string last_detected_sim = "";
             if (auto_switch_sim) {
                 std::string sim_now = engine.detect_running_sim();

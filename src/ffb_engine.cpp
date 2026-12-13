@@ -137,6 +137,9 @@ void FfbEngine::scan_devices() {
         }
 
         std::string clean_name = trim_str(name_buf);
+        char hex_v[8], hex_p[8];
+        std::snprintf(hex_v, sizeof(hex_v), "%04X", id.vendor);
+        std::snprintf(hex_p, sizeof(hex_p), "%04X", id.product);
         bool already_listed = false;
         for (const auto& d : devices_) {
             if (d.name == clean_name && d.vid == std::string(hex_v) && d.pid == std::string(hex_p)) {
@@ -145,7 +148,6 @@ void FfbEngine::scan_devices() {
             }
         }
         if (already_listed) {
-            // Seconda interfaccia HID dello stesso dispositivo (es. PXN-CB1 event263): legge tasti/hat/encoder senza duplicare il menu
             fds_.push_back(fd);
             continue;
         }
@@ -153,9 +155,6 @@ void FfbEngine::scan_devices() {
         InputDeviceInfo info;
         info.event_path = evp.string();
         info.name = clean_name;
-        char hex_v[8], hex_p[8];
-        std::snprintf(hex_v, sizeof(hex_v), "%04X", id.vendor);
-        std::snprintf(hex_p, sizeof(hex_p), "%04X", id.product);
         info.vid = hex_v;
         info.pid = hex_p;
 

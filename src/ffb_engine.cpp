@@ -263,30 +263,49 @@ void FfbEngine::poll_inputs() {
             cal_p0 = err;
             dir_for_positive_err = 0;
             last_applied_dir = -1;
-            // Fase 1 (120ms): impulso di misura dolcissimo (7%) su 0x4000 per scoprire la polarita' del motore
+            // Impulso di misura dolce (6.5%) a damper spento per misurare subito il verso reale
             struct ff_effect probe{};
             probe.type = FF_CONSTANT;
             probe.id = -1;
             probe.direction = 0x4000;
-            probe.replay.length = 200;
-            probe.u.constant.level = 1500;
+            probe.replay.length = 260;
+            probe.u.constant.level = 2200;
             if (ioctl(selected_wheel_fd_, EVIOCSFF, &probe) == 0) {
                 eff_test_id_ = probe.id;
                 struct input_event play{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };
                 (void)write(selected_wheel_fd_, &play, sizeof(play));
             }
-        } else if (centering_ticks_ == 8 && dir_for_positive_err == 0) {
+        } else if (dir_for_positive_err == 0 && centering_ticks_ >= 10) {
             float delta = err - cal_p0;
-            // Se 0x4000 ha aumentato steer_norm (delta > 0), allora 0x4000 spinge verso + (destra) e 0xC000 verso - (sinistra)
-            dir_for_positive_err = (delta >= 0.0f) ? 1 : -1;
-            erase_effect(eff_test_id_);
-            last_applied_dir = -1;
+            if (std::fabs(delta) >= 0.0004f || centering_ticks_ >= 18) {
+                if (std::fabs(delta) < 0.0004f) {
+                    centering_active_ = false;
+                    erase_effect(eff_test_id_);
+                    last_status_ = "Centraggio annullato (volante bloccato manualmente).";
+                    return;
+                }
+                dir_for_positive_err = (delta > 0.0f) ? 1 : -1;
+                erase_effect(eff_test_id_);
+                last_applied_dir = -1;
+                // Attiva ora lo smorzamento dolce (70%) per accompagnare il ritorno senza rimbalzi
+                struct ff_effect dmp{};
+                dmp.type = FF_DAMPER;
+                dmp.id = -1;
+                dmp.direction = 0x4000;
+                dmp.replay.length = 3500;
+                dmp.u.condition[0] = { 0x7FFF, 0x7FFF, 23000, 23000, 0, 0 };
+                if (ioctl(selected_wheel_fd_, EVIOCSFF, &dmp) == 0) {
+                    eff_center_damper_id_ = dmp.id;
+                    struct input_event p{ {}, EV_FF, static_cast<uint16_t>(eff_center_damper_id_), 1 };
+                    (void)write(selected_wheel_fd_, &p, sizeof(p));
+                }
+            }
         } else if (dir_for_positive_err != 0) {
-            if (std::fabs(err) <= 0.0035f || centering_ticks_ > 220) {
+            if (std::fabs(err) <= 0.0030f || centering_ticks_ > 240) {
                 centering_active_ = false;
                 erase_effect(eff_test_id_);
                 erase_effect(eff_center_damper_id_);
-                last_status_ = (std::fabs(err) <= 0.0035f) ? "Volante centrato a 0.0 deg!" : "Centraggio completato.";
+                last_status_ = (std::fabs(err) <= 0.0030f) ? "Volante centrato a 0.0 deg!" : "Centraggio completato.";
             } else if (centering_ticks_ % 3 == 0) {
                 bool want_dir_0xC000 = (err > 0.0f) ? (dir_for_positive_err == 1) : (dir_for_positive_err == -1);
                 uint16_t target_dir = want_dir_0xC000 ? 0xC000 : 0x4000;
@@ -299,10 +318,9 @@ void FfbEngine::poll_inputs() {
                 eff.id = static_cast<int16_t>(eff_test_id_);
                 eff.direction = target_dir;
                 eff.replay.length = 250;
-                float ramp = std::clamp(static_cast<float>(centering_ticks_ - 8) / 36.0f, 0.15f, 1.0f);
-                float base_mag = std::clamp(std::fabs(err) * 4200.0f + 950.0f, 950.0f, 2450.0f);
-                float mag = base_mag * ramp;
-                eff.u.constant.level = static_cast<int16_t>(mag);
+                float ramp = std::clamp(static_cast<float>(centering_ticks_ - 10) / 36.0f, 0.20f, 1.0f);
+                float base_mag = std::clamp(std::fabs(err) * 4400.0f + 1100.0f, 1100.0f, 2600.0f);
+                eff.u.constant.level = static_cast<int16_t>(base_mag * ramp);
                 if (ioctl(selected_wheel_fd_, EVIOCSFF, &eff) == 0) {
                     eff_test_id_ = eff.id;
                     struct input_event play{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };
@@ -397,20 +415,9 @@ bool FfbEngine::run_test_effect(int test_type) {
     if (test_type == 1) {
         erase_effect(eff_center_damper_id_);
         erase_effect(eff_test_id_);
-        struct ff_effect dmp{};
-        dmp.type = FF_DAMPER;
-        dmp.id = -1;
-        dmp.direction = 0x4000;
-        dmp.replay.length = 3000;
-        dmp.u.condition[0] = { 0x7FFF, 0x7FFF, 24500, 24500, 0, 0 };
-        if (ioctl(fd, EVIOCSFF, &dmp) == 0) {
-            eff_center_damper_id_ = dmp.id;
-            struct input_event p{ {}, EV_FF, static_cast<uint16_t>(eff_center_damper_id_), 1 };
-            (void)write(fd, &p, sizeof(p));
-        }
         centering_active_ = true;
         centering_ticks_ = 0;
-        last_status_ = "Centraggio auto-calibrante verso 0.0 deg...";
+        last_status_ = "Centraggio dolce verso 0.0 deg...";
         return true;
     } else if (test_type == 2) {
         eff.type = FF_PERIODIC;

@@ -28,7 +28,7 @@ jobs:
           cp -f build/osw_ffb_control AppDir/usr/bin/
           cp -f assets/osw_ffb_icon.png AppDir/osw_ffb_icon.png
           printf "[Desktop Entry]\nType=Application\nName=OpenSimWheel FFB Control\nExec=osw_ffb_control\nIcon=osw_ffb_icon\nCategories=Game;Utility;\n" > AppDir/osw-ffb.desktop
-          wget -q "https://github.com" -O /tmp/linuxdeploy.AppImage
+          wget -q "https://https://github.comlinuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage" -O /tmp/linuxdeploy.AppImage
           chmod +x /tmp/linuxdeploy.AppImage
           APPIMAGE_EXTRACT_AND_RUN=1 /tmp/linuxdeploy.AppImage --appdir AppDir --desktop-file AppDir/osw-ffb.desktop --output appimage
           mv -f OpenSimWheel_FFB*.AppImage OpenSimWheel-FFB-Control-x86_64.AppImage

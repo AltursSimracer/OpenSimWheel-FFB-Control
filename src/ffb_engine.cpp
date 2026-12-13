@@ -486,4 +486,36 @@ std::vector<std::string> FfbEngine::list_profiles() const {
     return res;
 }
 
+
+std::string FfbEngine::detect_running_sim() const {
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator("/proc", ec)) {
+        std::string pid_str = entry.path().filename().string();
+        if (pid_str.empty() || !std::isdigit(static_cast<unsigned char>(pid_str[0]))) continue;
+        std::ifstream cmdf(entry.path() / "cmdline", std::ios::binary);
+        if (!cmdf.is_open()) continue;
+        std::string cmd((std::istreambuf_iterator<char>(cmdf)), std::istreambuf_iterator<char>());
+        for (char& c : cmd) if (c == '\0') c = ' ';
+        std::string ucmd = to_upper(cmd);
+        if (ucmd.find("LE MANS ULTIMATE") != std::string::npos) return "LMU";
+        if (ucmd.find("AC2-WIN64-SHIPPING") != std::string::npos) return "ACC";
+        if (ucmd.find("ASSETTOCORSAEVO") != std::string::npos || ucmd.find("ACS.EXE") != std::string::npos) return "AC";
+        if (ucmd.find("RFACTOR2.EXE") != std::string::npos) return "RF2";
+        if (ucmd.find("AMS2AVX.EXE") != std::string::npos || ucmd.find("AMS2.EXE") != std::string::npos) return "AMS2";
+        if (ucmd.find("RRRE64.EXE") != std::string::npos || ucmd.find("RRRE.EXE") != std::string::npos) return "RRRE";
+    }
+    return "Default";
+}
+
+void FfbEngine::create_default_profiles() {
+    save_profile("Default", 85, 0, 900, 15, 10, 0);
+    save_profile("LMU",     85, 0, 540, 15, 10, 0);
+    save_profile("ACC",     85, 0, 540, 15, 10, 0);
+    save_profile("AC",      85, 0, 900, 12,  8, 0);
+    save_profile("RF2",     85, 0, 540, 15, 10, 0);
+    save_profile("AMS2",    85, 0, 540, 15, 10, 0);
+    save_profile("RRRE",    85, 0, 540, 15, 10, 0);
+    last_status_ = "Profili base creati (Default, LMU, ACC, AC, RF2, AMS2, RRRE)!";
+}
+
 } // namespace osw_ffb

@@ -66,6 +66,8 @@ public:
     bool save_profile(const std::string& profile_name, int gain, int autocenter, int range, int damper, int friction, int spring);
     bool load_profile(const std::string& profile_name, int& gain, int& autocenter, int& range, int& damper, int& friction, int& spring);
     std::vector<std::string> list_profiles() const;
+    std::string detect_running_sim() const;
+    void create_default_profiles();
 
     std::string last_status() const { return last_status_; }
 

@@ -86,6 +86,22 @@ int main() {
             for (const auto& _ : std::filesystem::directory_iterator("/sys/class/input", ec)) cnt++;
             if (last_ev_count != 0 && cnt != last_ev_count) engine.scan_devices();
             last_ev_count = cnt;
+
+            static bool auto_switch_sim = true;
+            static std::string last_detected_sim = "";
+            if (auto_switch_sim) {
+                std::string sim_now = engine.detect_running_sim();
+                if (sim_now != last_detected_sim) {
+                    last_detected_sim = sim_now;
+                    if (engine.load_profile(sim_now, gain_pct, auto_pct, range_deg, damper_pct, friction_pct, spring_pct)) {
+                        std::snprintf(profile_buf, sizeof(profile_buf), "%s", sim_now.c_str());
+                        engine.set_gain(gain_pct);
+                        engine.set_autocenter(auto_pct);
+                        engine.set_rotation_range(range_deg);
+                        engine.update_passive_effects(damper_pct, friction_pct, spring_pct);
+                    }
+                }
+            }
         }
         engine.poll_inputs();
 
@@ -196,12 +212,19 @@ int main() {
         ImGui::Separator();
         ImGui::Spacing();
         ImGui::TextColored(ImVec4(0.25f, 0.85f, 0.45f, 1.0f), tr("4. PROFILI SIMULATORE","4. SIMULATOR PROFILES","4. SIMULATOR-PROFILE","4. PERFILES DE SIMULADOR","4. PROFILS SIMULATEUR"));
-        ImGui::SetNextItemWidth(225.0f);
+        static bool auto_sw_ui = true;
+        ImGui::SameLine(245.0f);
+        ImGui::Checkbox(tr("Auto-Switch Giochi","Auto-Switch Games","Auto-Profil Spiele","Auto-Perfil Juegos","Auto-Profil Jeux"), &auto_sw_ui);
+        ImGui::SetNextItemWidth(165.0f);
         ImGui::InputText("##ProfName", profile_buf, sizeof(profile_buf));
         ImGui::SameLine();
         if (ImGui::Button(tr("SALVA","SAVE","SPEICHERN","GUARDAR","SAUVER"), ImVec2(95.0f, 26.0f))) engine.save_profile(profile_buf, gain_pct, auto_pct, range_deg, damper_pct, friction_pct, spring_pct);
         ImGui::SameLine();
-        if (ImGui::Button(tr("CARICA","LOAD","LADEN","CARGAR","CHARGER"), ImVec2(95.0f, 26.0f))) {
+        if (ImGui::Button(tr("BASE","INIT","BASIS","BASE","BASE"), ImVec2(62.0f, 26.0f))) {
+            engine.create_default_profiles();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(tr("CARICA","LOAD","LADEN","CARGAR","CHARGER"), ImVec2(85.0f, 26.0f))) {
             if (engine.load_profile(profile_buf, gain_pct, auto_pct, range_deg, damper_pct, friction_pct, spring_pct)) {
                 engine.set_gain(gain_pct);
                 engine.set_autocenter(auto_pct);

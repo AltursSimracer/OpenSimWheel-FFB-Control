@@ -130,7 +130,8 @@ void FfbEngine::scan_devices() {
         for (int b = BTN_JOYSTICK; b < BTN_DIGI; ++b) if (test_bit(b, key_bits)) { has_joy = true; break; }
 
         std::string uname = to_upper(name_buf);
-        if (uname.find("KEYBOARD") != std::string::npos || uname.find("MOUSE") != std::string::npos || uname.find("CONSUMER CONTROL") != std::string::npos || uname.find("SYSTEM CONTROL") != std::string::npos || (!has_ff && !has_axes && !has_joy)) {
+        bool is_sim_named = (uname.find("PXN") != std::string::npos || uname.find("CB1") != std::string::npos || uname.find("PEDAL") != std::string::npos || uname.find("WHEEL") != std::string::npos);
+        if (uname.find("KEYBOARD") != std::string::npos || uname.find("MOUSE") != std::string::npos || uname.find("CONSUMER CONTROL") != std::string::npos || uname.find("SYSTEM CONTROL") != std::string::npos || (!has_ff && !has_axes && !has_joy && !is_sim_named)) {
             close(fd);
             continue;
         }
@@ -222,6 +223,7 @@ void FfbEngine::poll_inputs() {
                 int idx = -1;
                 if (ev.code >= BTN_JOYSTICK && ev.code < BTN_DIGI) idx = ev.code - BTN_JOYSTICK;
                 else if (ev.code >= BTN_TRIGGER_HAPPY && ev.code < BTN_TRIGGER_HAPPY + 64) idx = 64 + (ev.code - BTN_TRIGGER_HAPPY);
+                else if (ev.code >= 1 && ev.code <= 96) idx = ev.code - 1;
                 if (idx >= 0 && idx < 128) {
                     state_.buttons[idx] = (ev.value != 0);
                     if (ev.value != 0) state_.last_button_num = idx + 1;

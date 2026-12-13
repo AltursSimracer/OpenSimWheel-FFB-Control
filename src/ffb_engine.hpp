@@ -77,6 +77,7 @@ private:
     std::vector<InputDeviceInfo> devices_;
     std::vector<int> fds_;
     int selected_wheel_ = -1;
+    int selected_wheel_fd_ = -1;
     LiveInputState state_{};
 
     int eff_damper_id_ = -1;

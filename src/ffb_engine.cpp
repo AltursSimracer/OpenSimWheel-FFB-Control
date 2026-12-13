@@ -61,7 +61,7 @@ void FfbEngine::scan_devices() {
     stop_all_effects();
     close_fds();
     devices_.clear();
-    selected_wheel_ = -1;
+    selected_wheel_ = -1; selected_wheel_fd_ = -1;
 
     std::vector<fs::path> ev_paths;
     std::error_code ec;
@@ -105,9 +105,15 @@ void FfbEngine::scan_devices() {
             continue;
         }
 
+        bool only_rel = has_rel && !has_ff && !has_joy && !test_bit(ABS_X, abs_bits) && !test_bit(ABS_Y, abs_bits) && !test_bit(ABS_Z, abs_bits) && !test_bit(ABS_RZ, abs_bits);
+        if (only_rel) {
+            fds_.push_back(fd);
+            continue;
+        }
+
         InputDeviceInfo info;
         info.event_path = evp.string();
-        info.name = name_buf;
+        info.name = trim_str(name_buf);
         char hex_v[8], hex_p[8];
         std::snprintf(hex_v, sizeof(hex_v), "%04X", id.vendor);
         std::snprintf(hex_p, sizeof(hex_p), "%04X", id.product);
@@ -145,10 +151,10 @@ void FfbEngine::scan_devices() {
 
         devices_.push_back(info);
         fds_.push_back(fd);
-        if (has_ff && selected_wheel_ < 0) selected_wheel_ = static_cast<int>(devices_.size()) - 1;
+        if (has_ff && selected_wheel_ < 0) { selected_wheel_ = static_cast<int>(devices_.size()) - 1; selected_wheel_fd_ = fd; }
     }
 
-    if (selected_wheel_ < 0 && !devices_.empty()) selected_wheel_ = 0;
+    if (selected_wheel_ < 0 && !devices_.empty()) { selected_wheel_ = 0; selected_wheel_fd_ = fds_.empty() ? -1 : fds_[0]; }
     last_status_ = devices_.empty() ? "Nessun volante/pedale rilevato" : ("Rilevati " + std::to_string(devices_.size()) + " dispositivi sim-racing");
 }
 
@@ -156,6 +162,12 @@ void FfbEngine::select_wheel(int idx) {
     if (idx >= 0 && idx < static_cast<int>(devices_.size())) {
         stop_all_effects();
         selected_wheel_ = idx;
+        selected_wheel_fd_ = -1;
+        for (int fd : fds_) {
+            char nb[256]{};
+            ioctl(fd, EVIOCGNAME(sizeof(nb)), nb);
+            if (trim_str(nb) == devices_[idx].name) { selected_wheel_fd_ = fd; break; }
+        }
     }
 }
 
@@ -169,10 +181,10 @@ void FfbEngine::poll_inputs() {
                 struct input_absinfo abs{};
                 if (ioctl(fd, EVIOCGABS(ev.code), &abs) == 0 && abs.maximum > abs.minimum) {
                     float n = std::clamp(static_cast<float>(ev.value - abs.minimum) / static_cast<float>(abs.maximum - abs.minimum), 0.0f, 1.0f);
-                    if (ev.code == ABS_X && static_cast<int>(i) == selected_wheel_) state_.steer_norm = n * 2.0f - 1.0f;
-                    else if (ev.code == ABS_Z || ev.code == ABS_GAS || (ev.code == ABS_Y && static_cast<int>(i) != selected_wheel_)) state_.throttle_norm = n;
-                    else if (ev.code == ABS_RZ || ev.code == ABS_BRAKE || (ev.code == ABS_RX && static_cast<int>(i) != selected_wheel_)) state_.brake_norm = n;
-                    else if (ev.code == ABS_RY || (ev.code == ABS_X && static_cast<int>(i) != selected_wheel_)) state_.clutch_norm = n;
+                    if (ev.code == ABS_X && fd == selected_wheel_fd_) state_.steer_norm = n * 2.0f - 1.0f;
+                    else if (ev.code == ABS_Z || ev.code == ABS_GAS || (ev.code == ABS_Y && fd != selected_wheel_fd_)) state_.throttle_norm = n;
+                    else if (ev.code == ABS_RZ || ev.code == ABS_BRAKE || (ev.code == ABS_RX && fd != selected_wheel_fd_)) state_.brake_norm = n;
+                    else if (ev.code == ABS_RY || (ev.code == ABS_X && fd != selected_wheel_fd_)) state_.clutch_norm = n;
                 }
             } else if (ev.type == EV_REL) {
                 if (ev.value != 0) state_.rel_wheel_delta = ev.value;
@@ -193,17 +205,17 @@ void FfbEngine::poll_inputs() {
 }
 
 bool FfbEngine::set_gain(int gain_pct) {
-    if (selected_wheel_ < 0 || selected_wheel_ >= static_cast<int>(fds_.size())) return false;
+    if (selected_wheel_fd_ < 0) return false;
     struct input_event ie{ {}, EV_FF, FF_GAIN, static_cast<int32_t>(std::clamp(gain_pct, 0, 100) * 0xFFFF / 100) };
-    if (write(fds_[selected_wheel_], &ie, sizeof(ie)) < 0) { last_status_ = "Errore impostazione FF_GAIN"; return false; }
+    if (write(selected_wheel_fd_, &ie, sizeof(ie)) < 0) { last_status_ = "Errore impostazione FF_GAIN"; return false; }
     last_status_ = "Forza Generale (Gain): " + std::to_string(gain_pct) + "%";
     return true;
 }
 
 bool FfbEngine::set_autocenter(int auto_pct) {
-    if (selected_wheel_ < 0 || selected_wheel_ >= static_cast<int>(fds_.size())) return false;
+    if (selected_wheel_fd_ < 0) return false;
     struct input_event ie{ {}, EV_FF, FF_AUTOCENTER, static_cast<int32_t>(std::clamp(auto_pct, 0, 100) * 0xFFFF / 100) };
-    if (write(fds_[selected_wheel_], &ie, sizeof(ie)) < 0) { last_status_ = "Autocenter non supportato"; return false; }
+    if (write(selected_wheel_fd_, &ie, sizeof(ie)) < 0) { last_status_ = "Autocenter non supportato"; return false; }
     last_status_ = "Autocenter: " + std::to_string(auto_pct) + "%";
     return true;
 }
@@ -229,14 +241,14 @@ bool FfbEngine::set_rotation_range(int degrees) {
 
 void FfbEngine::erase_effect(int& effect_id) {
     if (effect_id >= 0 && selected_wheel_ >= 0 && selected_wheel_ < static_cast<int>(fds_.size())) {
-        ioctl(fds_[selected_wheel_], EVIOCRMFF, effect_id);
+        ioctl(selected_wheel_fd_, EVIOCRMFF, effect_id);
     }
     effect_id = -1;
 }
 
 bool FfbEngine::update_passive_effects(int damper_pct, int friction_pct, int spring_pct) {
-    if (selected_wheel_ < 0 || selected_wheel_ >= static_cast<int>(fds_.size())) return false;
-    int fd = fds_[selected_wheel_];
+    if (selected_wheel_fd_ < 0) return false;
+    int fd = selected_wheel_fd_;
     const auto& dev = devices_[selected_wheel_];
     if (!dev.has_ff) return false;
 
@@ -263,8 +275,8 @@ bool FfbEngine::update_passive_effects(int damper_pct, int friction_pct, int spr
 }
 
 bool FfbEngine::run_test_effect(int test_type) {
-    if (selected_wheel_ < 0 || selected_wheel_ >= static_cast<int>(fds_.size())) return false;
-    int fd = fds_[selected_wheel_];
+    if (selected_wheel_fd_ < 0) return false;
+    int fd = selected_wheel_fd_;
     erase_effect(eff_test_id_);
     if (test_type == 0) { last_status_ = "Test FFB fermato"; return true; }
 

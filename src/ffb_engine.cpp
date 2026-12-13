@@ -227,10 +227,16 @@ void FfbEngine::poll_inputs() {
                     if (ev.value != 0) state_.last_button_num = (ev.value < 0) ? 95 : 96;
                 } else if (ioctl(fd, EVIOCGABS(ev.code), &abs) == 0 && abs.maximum > abs.minimum) {
                     float n = std::clamp(static_cast<float>(ev.value - abs.minimum) / static_cast<float>(abs.maximum - abs.minimum), 0.0f, 1.0f);
-                    if (ev.code == ABS_X && fd == selected_wheel_fd_) state_.steer_norm = n * 2.0f - 1.0f;
-                    else if (ev.code == ABS_Z || ev.code == ABS_GAS || (ev.code == ABS_Y && fd != selected_wheel_fd_)) state_.throttle_norm = n;
-                    else if (ev.code == ABS_RZ || ev.code == ABS_BRAKE || (ev.code == ABS_RX && fd != selected_wheel_fd_)) state_.brake_norm = n;
-                    else if (ev.code == ABS_RY || (ev.code == ABS_X && fd != selected_wheel_fd_)) state_.clutch_norm = n;
+                    if (fd == selected_wheel_fd_) {
+                        if (ev.code == ABS_X) state_.steer_norm = n * 2.0f - 1.0f;
+                        else if (ev.code == ABS_GAS || ev.code == ABS_Y) state_.throttle_norm = n;
+                        else if (ev.code == ABS_BRAKE || ev.code == ABS_RZ) state_.brake_norm = n;
+                    } else {
+                        // Pedaliere USB dedicate (es. Thrustmaster Sim Pedals: ABS_X=Frizione, ABS_Z=Freno, ABS_Y=Gas)
+                        if (ev.code == ABS_X) state_.clutch_norm = n;
+                        else if (ev.code == ABS_Z || ev.code == ABS_RZ || ev.code == ABS_BRAKE) state_.brake_norm = n;
+                        else if (ev.code == ABS_Y || ev.code == ABS_GAS) state_.throttle_norm = n;
+                    }
                 }
             } else if (ev.type == EV_REL) {
                 if (ev.value != 0) state_.rel_wheel_delta = ev.value;

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Installa OpenSimWheel FFB Control
+Comment=Installa OpenSimWheel FFB Control e le regole udev per volanti Direct Drive
+Exec=bash -c 'cd "$(dirname "%k")" && ./installer.sh; echo ""; read -p "Premi INVIO per chiudere..."'
+Icon=/home/alex/OpenSimWheel-FFB-Control/assets/osw_ffb_installer_icon.svg
+Terminal=true
+Categories=Utility;

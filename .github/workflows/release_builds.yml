@@ -1,0 +1,43 @@
+# Copyright (C) 2026 Alex (OpenSimWheel)
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Build Universal Linux AppImage
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-appimage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libglfw3-dev libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev file wget librsvg2-bin
+      - run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j$(nproc)
+          rsvg-convert -w 512 -h 512 assets/osw_ffb_icon.svg -o assets/osw_ffb_icon.png
+      - run: |
+          mkdir -p AppDir/usr/bin
+          cp -f build/osw_ffb_control AppDir/usr/bin/
+          cp -f assets/osw_ffb_icon.png AppDir/osw_ffb_icon.png
+          printf "[Desktop Entry]\nType=Application\nName=OpenSimWheel FFB Control\nExec=osw_ffb_control\nIcon=osw_ffb_icon\nCategories=Game;Utility;\n" > AppDir/osw-ffb.desktop
+          wget -q "https://github.com" -O /tmp/linuxdeploy.AppImage
+          chmod +x /tmp/linuxdeploy.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 /tmp/linuxdeploy.AppImage --appdir AppDir --desktop-file AppDir/osw-ffb.desktop --output appimage
+          mv -f OpenSimWheel_FFB*.AppImage OpenSimWheel-FFB-Control-x86_64.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenSimWheel-FFB-Control-x86_64
+          path: OpenSimWheel-FFB-Control-x86_64.AppImage
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: OpenSimWheel-FFB-Control-x86_64.AppImage

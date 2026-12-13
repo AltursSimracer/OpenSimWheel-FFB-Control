@@ -16,8 +16,8 @@ set(IMGUI_SOURCES
     ${IMGUI_DIR}/imgui_draw.cpp
     ${IMGUI_DIR}/imgui_tables.cpp
     ${IMGUI_DIR}/imgui_widgets.cpp
-    ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
-    ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+    ${IMGUI_DIR}/imgui_impl_glfw.cpp
+    ${IMGUI_DIR}/imgui_impl_opengl3.cpp
 )
 
 add_executable(osw_ffb_control
@@ -29,7 +29,7 @@ add_executable(osw_ffb_control
 target_include_directories(osw_ffb_control PRIVATE
     src
     ${IMGUI_DIR}
-    ${IMGUI_DIR}/backends
+    ${IMGUI_DIR}
 )
 
 target_link_libraries(osw_ffb_control PRIVATE

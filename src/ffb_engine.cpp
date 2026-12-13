@@ -74,6 +74,27 @@ void FfbEngine::scan_devices() {
     });
 
     for (const auto& evp : ev_paths) {
+        fs::path sys_ev_pre = fs::path("/sys/class/input") / evp.filename();
+        std::string ff_cap = "0", abs_cap = "0", pre_name = "";
+        { std::ifstream f1(sys_ev_pre / "device/capabilities/ff"); std::getline(f1, ff_cap); }
+        { std::ifstream f2(sys_ev_pre / "device/capabilities/abs"); std::getline(f2, abs_cap); }
+        { std::ifstream f3(sys_ev_pre / "device/name"); std::getline(f3, pre_name); }
+        std::string upre = to_upper(pre_name);
+        if (upre.find("KEYBOARD") != std::string::npos || upre.find("MOUSE") != std::string::npos || upre.find("CONSUMER CONTROL") != std::string::npos || upre.find("SYSTEM CONTROL") != std::string::npos) {
+            continue;
+        }
+        bool maybe_sim = (trim_str(ff_cap) != "0" && !ff_cap.empty()) ||
+                         (trim_str(abs_cap) != "0" && !abs_cap.empty()) ||
+                         upre.find("PXN") != std::string::npos ||
+                         upre.find("WHEEL") != std::string::npos ||
+                         upre.find("PEDAL") != std::string::npos ||
+                         upre.find("MOZA") != std::string::npos ||
+                         upre.find("SIMAGIC") != std::string::npos ||
+                         upre.find("FANATEC") != std::string::npos ||
+                         upre.find("LOGITECH") != std::string::npos ||
+                         upre.find("THRUSTMASTER") != std::string::npos;
+        if (!maybe_sim) continue;
+
         int fd = open(evp.c_str(), O_RDWR | O_NONBLOCK);
         bool rw = true;
         if (fd < 0) { fd = open(evp.c_str(), O_RDONLY | O_NONBLOCK); rw = false; }

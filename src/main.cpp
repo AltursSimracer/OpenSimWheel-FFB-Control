@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 
 int main() {
@@ -59,6 +60,17 @@ int main() {
 
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
+        static double last_hp_check = 0.0;
+        static size_t last_ev_count = 0;
+        double now_t = glfwGetTime();
+        if (now_t - last_hp_check > 1.5) {
+            last_hp_check = now_t;
+            std::error_code ec;
+            size_t cnt = 0;
+            for (const auto& _ : std::filesystem::directory_iterator("/sys/class/input", ec)) cnt++;
+            if (last_ev_count != 0 && cnt != last_ev_count) engine.scan_devices();
+            last_ev_count = cnt;
+        }
         engine.poll_inputs();
 
         ImGui_ImplOpenGL3_NewFrame();

@@ -30,7 +30,7 @@ jobs:
           printf "[Desktop Entry]\nType=Application\nName=OpenSimWheel FFB Control\nExec=osw_ffb_control\nIcon=osw_ffb_icon\nCategories=Game;Utility;\n" > AppDir/osw-ffb.desktop
           wget -q "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage" -O /tmp/linuxdeploy.AppImage
           chmod +x /tmp/linuxdeploy.AppImage
-          APPIMAGE_EXTRACT_AND_RUN=1 /tmp/linuxdeploy.AppImage --appdir AppDir --desktop-file AppDir/osw-ffb.desktop --output appimage
+          APPIMAGE_EXTRACT_AND_RUN=1 /tmp/linuxdeploy.AppImage --appdir AppDir --desktop-file AppDir/osw-ffb.desktop -i assets/osw_ffb_icon.png --output appimage
           mv -f OpenSimWheel_FFB*.AppImage OpenSimWheel-FFB-Control-x86_64.AppImage
       - uses: actions/upload-artifact@v4
         with:

@@ -44,6 +44,22 @@ int main() {
 
     osw_ffb::FfbEngine engine;
 
+    std::string lang = "en";
+    if (const char* env_l = std::getenv("LANG")) {
+        std::string ls(env_l);
+        if (ls.rfind("it", 0) == 0) lang = "it";
+        else if (ls.rfind("de", 0) == 0) lang = "de";
+        else if (ls.rfind("es", 0) == 0) lang = "es";
+        else if (ls.rfind("fr", 0) == 0) lang = "fr";
+    }
+    auto tr = [&](const char* it, const char* en, const char* de, const char* es, const char* fr) -> const char* {
+        if (lang == "it") return it;
+        if (lang == "de") return de;
+        if (lang == "es") return es;
+        if (lang == "fr") return fr;
+        return en;
+    };
+
     int gain_pct = 85;
     int auto_pct = 0;
     int range_deg = 900;
@@ -84,8 +100,16 @@ int main() {
         ImGui::TextColored(ImVec4(0.0f, 0.90f, 1.0f, 1.0f), "OPENSIMWHEEL FFB CONTROL");
         ImGui::SameLine();
         ImGui::TextDisabled("Linux Direct Drive & Steering Wheel Manager (evdev / PIDFF)");
+        ImGui::SameLine(565.0f);
+        for (const char* lc : {"it","en","de","es","fr"}) {
+            ImGui::PushStyleColor(ImGuiCol_Button, (lang == lc) ? ImVec4(0.06f, 0.55f, 0.85f, 1.0f) : ImVec4(0.14f, 0.18f, 0.24f, 1.0f));
+            char up[4] = { (char)toupper(lc[0]), (char)toupper(lc[1]), 0 };
+            if (ImGui::Button(up, ImVec2(28.0f, 24.0f))) lang = lc;
+            ImGui::PopStyleColor();
+            ImGui::SameLine(0.0f, 3.0f);
+        }
         ImGui::SameLine(735.0f);
-        if (ImGui::Button("SCANSIONA USB", ImVec2(130.0f, 26.0f))) engine.scan_devices();
+        if (ImGui::Button(tr("SCANSIONA USB","SCAN USB","USB SCANNEN","ESCANEAR USB","SCANNER USB"), ImVec2(130.0f, 26.0f))) engine.scan_devices();
         ImGui::Separator();
         ImGui::Spacing();
 
@@ -93,10 +117,10 @@ int main() {
         int sel = engine.selected_wheel_idx();
         std::string preview = (sel >= 0 && sel < static_cast<int>(devs.size()))
             ? (devs[sel].name + "  [" + devs[sel].driver + (devs[sel].has_ff ? " - FFB ATTIVO]" : " - INPUT]"))
-            : "Nessuna periferica rilevata";
+            : tr("Nessuna periferica rilevata","No device detected","Kein Geraet erkannt","Ningun dispositivo detectado","Aucun peripherique detecte");
 
         ImGui::SetNextItemWidth(635.0f);
-        if (ImGui::BeginCombo("Periferica", preview.c_str())) {
+        if (ImGui::BeginCombo(tr("Periferica","Device","Geraet","Dispositivo","Peripherique"), preview.c_str())) {
             for (int i = 0; i < static_cast<int>(devs.size()); ++i) {
                 std::string lbl = devs[i].name + " (" + devs[i].event_path + " | " + devs[i].driver + ")";
                 if (ImGui::Selectable(lbl.c_str(), i == sel)) {
@@ -107,14 +131,14 @@ int main() {
             ImGui::EndCombo();
         }
         ImGui::SameLine();
-        ImGui::TextColored(ImVec4(0.25f, 0.85f, 0.45f, 1.0f), "Periferiche: %d", static_cast<int>(devs.size()));
+        ImGui::TextColored(ImVec4(0.25f, 0.85f, 0.45f, 1.0f), tr("Periferiche: %d","Devices: %d","Geraete: %d","Dispositivos: %d","Peripheriques : %d"), static_cast<int>(devs.size()));
         ImGui::Spacing();
 
         ImGui::BeginChild("##LeftControls", ImVec2(460.0f, 445.0f), true);
-        ImGui::TextColored(ImVec4(0.25f, 0.75f, 0.98f, 1.0f), "1. ANGOLO DI ROTAZIONE & FORZA FFB");
+        ImGui::TextColored(ImVec4(0.25f, 0.75f, 0.98f, 1.0f), tr("1. ANGOLO DI ROTAZIONE & FORZA FFB","1. ROTATION ANGLE & FFB STRENGTH","1. LENKWINKEL & FFB-STAERKE","1. ANGULO DE GIRO Y FUERZA FFB","1. ANGLE DE ROTATION & FORCE FFB"));
         ImGui::Spacing();
 
-        if (ImGui::SliderInt("Angolo (deg)", &range_deg, 180, 1440, "%d deg")) engine.set_rotation_range(range_deg);
+        if (ImGui::SliderInt(tr("Angolo (deg)","Angle (deg)","Winkel (deg)","Angulo (deg)","Angle (deg)"), &range_deg, 180, 1440, "%d deg")) engine.set_rotation_range(range_deg);
         const int presets[] = { 270, 360, 540, 720, 900, 1080 };
         for (int p : presets) {
             char b[16];
@@ -124,7 +148,7 @@ int main() {
         }
 
         ImGui::Spacing();
-        if (ImGui::SliderInt("Forza FFB (Gain)", &gain_pct, 0, 100, "%d%%")) engine.set_gain(gain_pct);
+        if (ImGui::SliderInt(tr("Forza FFB (Gain)","FFB Strength (Gain)","FFB-Staerke (Gain)","Fuerza FFB (Gain)","Force FFB (Gain)"), &gain_pct, 0, 100, "%d%%")) engine.set_gain(gain_pct);
         ImGui::SetNextItemWidth(220.0f);
         if (ImGui::SliderInt("Autocenter", &auto_pct, 0, 100, "%d%%")) engine.set_autocenter(auto_pct);
         ImGui::SameLine(0.0f, 6.0f);
@@ -137,14 +161,14 @@ int main() {
         }
         ImGui::PopStyleColor();
         ImGui::SameLine(0.0f, 4.0f);
-        if (ImGui::Button("CENTRA", ImVec2(64.0f, 24.0f))) {
+        if (ImGui::Button(tr("CENTRA","CENTER","ZENTRIEREN","CENTRAR","CENTRER"), ImVec2(64.0f, 24.0f))) {
             engine.run_test_effect(1);
         }
 
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.25f, 0.75f, 0.98f, 1.0f), "2. FILTRI DIRECT DRIVE (EFFETTI PASSIVI)");
+        ImGui::TextColored(ImVec4(0.25f, 0.75f, 0.98f, 1.0f), tr("2. FILTRI DIRECT DRIVE (EFFETTI PASSIVI)","2. DIRECT DRIVE FILTERS (PASSIVE EFFECTS)","2. DIRECT-DRIVE-FILTER (PASSIVE EFFEKTE)","2. FILTROS DIRECT DRIVE (EFECTOS PASIVOS)","2. FILTRES DIRECT DRIVE (EFFETS PASSIFS)"));
         ImGui::Spacing();
 
         bool eff_changed = false;
@@ -156,13 +180,13 @@ int main() {
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.20f, 1.0f), "3. TEST FORCE FEEDBACK SICURO");
+        ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.20f, 1.0f), tr("3. TEST FORCE FEEDBACK SICURO","3. SAFE FORCE FEEDBACK TEST","3. SICHERER FORCE-FEEDBACK-TEST","3. PRUEBA SEGURA FORCE FEEDBACK","3. TEST FORCE FEEDBACK SECURISE"));
         ImGui::Spacing();
-        if (ImGui::Button("Molla Centrale", ImVec2(128.0f, 28.0f))) engine.run_test_effect(1);
+        if (ImGui::Button(tr("Molla Centrale","Center Spring","Zentrierfeder","Muelle Central","Ressort Central"), ImVec2(128.0f, 28.0f))) engine.run_test_effect(1);
         ImGui::SameLine();
-        if (ImGui::Button("Cordolo 22Hz", ImVec2(128.0f, 28.0f))) engine.run_test_effect(2);
+        if (ImGui::Button(tr("Cordolo 22Hz","Curb 22Hz","Curb 22Hz","Piano 22Hz","Vibreur 22Hz"), ImVec2(128.0f, 28.0f))) engine.run_test_effect(2);
         ImGui::SameLine();
-        if (ImGui::Button("Colpo", ImVec2(80.0f, 28.0f))) engine.run_test_effect(3);
+        if (ImGui::Button(tr("Colpo","Bump","Schlag","Golpe","Choc"), ImVec2(80.0f, 28.0f))) engine.run_test_effect(3);
         ImGui::SameLine();
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.16f, 0.16f, 1.0f));
         if (ImGui::Button("STOP", ImVec2(75.0f, 28.0f))) engine.stop_all_effects();
@@ -171,13 +195,13 @@ int main() {
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.25f, 0.85f, 0.45f, 1.0f), "4. PROFILI SIMULATORE");
+        ImGui::TextColored(ImVec4(0.25f, 0.85f, 0.45f, 1.0f), tr("4. PROFILI SIMULATORE","4. SIMULATOR PROFILES","4. SIMULATOR-PROFILE","4. PERFILES DE SIMULADOR","4. PROFILS SIMULATEUR"));
         ImGui::SetNextItemWidth(225.0f);
         ImGui::InputText("##ProfName", profile_buf, sizeof(profile_buf));
         ImGui::SameLine();
-        if (ImGui::Button("SALVA", ImVec2(95.0f, 26.0f))) engine.save_profile(profile_buf, gain_pct, auto_pct, range_deg, damper_pct, friction_pct, spring_pct);
+        if (ImGui::Button(tr("SALVA","SAVE","SPEICHERN","GUARDAR","SAUVER"), ImVec2(95.0f, 26.0f))) engine.save_profile(profile_buf, gain_pct, auto_pct, range_deg, damper_pct, friction_pct, spring_pct);
         ImGui::SameLine();
-        if (ImGui::Button("CARICA", ImVec2(95.0f, 26.0f))) {
+        if (ImGui::Button(tr("CARICA","LOAD","LADEN","CARGAR","CHARGER"), ImVec2(95.0f, 26.0f))) {
             if (engine.load_profile(profile_buf, gain_pct, auto_pct, range_deg, damper_pct, friction_pct, spring_pct)) {
                 engine.set_gain(gain_pct);
                 engine.set_autocenter(auto_pct);
@@ -190,7 +214,7 @@ int main() {
         ImGui::SameLine(0.0f, 10.0f);
 
         ImGui::BeginChild("##RightMonitor", ImVec2(390.0f, 445.0f), true);
-        ImGui::TextColored(ImVec4(0.25f, 0.75f, 0.98f, 1.0f), "MONITOR LIVE VOLANTE & PEDALI");
+        ImGui::TextColored(ImVec4(0.25f, 0.75f, 0.98f, 1.0f), tr("MONITOR LIVE VOLANTE & PEDALI","LIVE WHEEL & PEDALS MONITOR","LIVE-LENKRAD- & PEDALMONITOR","MONITOR EN VIVO VOLANTE Y PEDALES","MONITEUR LIVE VOLANT & PEDALES"));
         ImGui::Spacing();
 
         const auto& st_in = engine.state();
@@ -212,15 +236,15 @@ int main() {
         ImGui::Spacing();
 
         ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.15f, 0.55f, 0.95f, 1.0f));
-        ImGui::ProgressBar(st_in.clutch_norm, ImVec2(-1, 20.0f), "FRIZIONE");
+        ImGui::ProgressBar(st_in.clutch_norm, ImVec2(-1, 20.0f), tr("FRIZIONE","CLUTCH","KUPPLUNG","EMBRAGUE","EMBRAYAGE"));
         ImGui::PopStyleColor();
 
         ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.90f, 0.22f, 0.22f, 1.0f));
-        ImGui::ProgressBar(st_in.brake_norm, ImVec2(-1, 20.0f), "FRENO");
+        ImGui::ProgressBar(st_in.brake_norm, ImVec2(-1, 20.0f), tr("FRENO","BRAKE","BREMSE","FRENO","FREIN"));
         ImGui::PopStyleColor();
 
         ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.15f, 0.80f, 0.38f, 1.0f));
-        ImGui::ProgressBar(st_in.throttle_norm, ImVec2(-1, 20.0f), "ACCELERATORE");
+        ImGui::ProgressBar(st_in.throttle_norm, ImVec2(-1, 20.0f), tr("ACCELERATORE","THROTTLE","GAS","ACELERADOR","ACCELERATEUR"));
         ImGui::PopStyleColor();
 
         ImGui::Spacing();

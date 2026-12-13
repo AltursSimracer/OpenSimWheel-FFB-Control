@@ -113,7 +113,21 @@ int main() {
 
         ImGui::Spacing();
         if (ImGui::SliderInt("Forza FFB (Gain)", &gain_pct, 0, 100, "%d%%")) engine.set_gain(gain_pct);
+        ImGui::SetNextItemWidth(220.0f);
         if (ImGui::SliderInt("Autocenter", &auto_pct, 0, 100, "%d%%")) engine.set_autocenter(auto_pct);
+        ImGui::SameLine(0.0f, 6.0f);
+        static int saved_auto_pct = 35;
+        if (auto_pct > 0) saved_auto_pct = auto_pct;
+        ImGui::PushStyleColor(ImGuiCol_Button, (auto_pct > 0) ? ImVec4(0.06f, 0.65f, 0.43f, 1.0f) : ImVec4(0.18f, 0.22f, 0.28f, 1.0f));
+        if (ImGui::Button((auto_pct > 0) ? "AUTO: ON" : "AUTO: OFF", ImVec2(76.0f, 24.0f))) {
+            auto_pct = (auto_pct > 0) ? 0 : saved_auto_pct;
+            engine.set_autocenter(auto_pct);
+        }
+        ImGui::PopStyleColor();
+        ImGui::SameLine(0.0f, 4.0f);
+        if (ImGui::Button("CENTRA", ImVec2(64.0f, 24.0f))) {
+            engine.run_test_effect(1);
+        }
 
         ImGui::Spacing();
         ImGui::Separator();

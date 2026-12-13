@@ -84,6 +84,9 @@ private:
     int eff_friction_id_ = -1;
     int eff_spring_id_ = -1;
     int eff_test_id_ = -1;
+    int eff_center_damper_id_ = -1;
+    bool centering_active_ = false;
+    int centering_ticks_ = 0;
 
     std::string last_status_ = "Pronto";
 };

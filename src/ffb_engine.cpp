@@ -250,6 +250,31 @@ void FfbEngine::poll_inputs() {
     int cnt = 0;
     for (bool b : state_.buttons) if (b) cnt++;
     state_.active_button_count = cnt;
+
+    if (centering_active_ && selected_wheel_fd_ >= 0) {
+        centering_ticks_++;
+        float err = state_.steer_norm; // -1.0 .. +1.0
+        if (std::fabs(err) <= 0.0025f || centering_ticks_ > 240) {
+            centering_active_ = false;
+            erase_effect(eff_test_id_);
+            erase_effect(eff_center_damper_id_);
+            last_status_ = (std::fabs(err) <= 0.0025f) ? "Volante centrato a 0.0°!" : "Centraggio completato.";
+        } else {
+            struct ff_effect eff{};
+            eff.type = FF_CONSTANT;
+            eff.id = static_cast<int16_t>(eff_test_id_);
+            eff.direction = 0x4000;
+            eff.replay.length = 200;
+            // Coppia proporzionale + spinta minima per vincere l'attrito fino a 0.0°
+            float mag = std::clamp(std::fabs(err) * 28000.0f + 4200.0f, 4200.0f, 16500.0f);
+            eff.u.constant.level = static_cast<int16_t>(err > 0.0f ? -mag : mag);
+            if (ioctl(selected_wheel_fd_, EVIOCSFF, &eff) == 0) {
+                eff_test_id_ = eff.id;
+                struct input_event play{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };
+                (void)write(selected_wheel_fd_, &play, sizeof(play));
+            }
+        }
+    }
 }
 
 bool FfbEngine::set_gain(int gain_pct) {
@@ -334,9 +359,21 @@ bool FfbEngine::run_test_effect(int test_type) {
     eff.replay.length = 2200;
 
     if (test_type == 1) {
-        eff.type = FF_SPRING;
-        eff.u.condition[0] = { 0x7FFF, 0x7FFF, 22000, 22000, 0, 0 };
-        last_status_ = "Test: Molla centrale (2.2s)";
+        erase_effect(eff_center_damper_id_);
+        struct ff_effect dmp{};
+        dmp.type = FF_DAMPER;
+        dmp.id = -1;
+        dmp.direction = 0x4000;
+        dmp.u.condition[0] = { 0x7FFF, 0x7FFF, 14000, 14000, 0, 0 };
+        if (ioctl(fd, EVIOCSFF, &dmp) == 0) {
+            eff_center_damper_id_ = dmp.id;
+            struct input_event p{ {}, EV_FF, static_cast<uint16_t>(eff_center_damper_id_), 1 };
+            (void)write(fd, &p, sizeof(p));
+        }
+        centering_active_ = true;
+        centering_ticks_ = 0;
+        last_status_ = "Centraggio di precisione verso 0.0°...";
+        return true;
     } else if (test_type == 2) {
         eff.type = FF_PERIODIC;
         eff.u.periodic.waveform = FF_SINE;
@@ -361,6 +398,8 @@ bool FfbEngine::run_test_effect(int test_type) {
 }
 
 void FfbEngine::stop_all_effects() {
+    centering_active_ = false;
+    erase_effect(eff_center_damper_id_);
     erase_effect(eff_test_id_);
     erase_effect(eff_damper_id_);
     erase_effect(eff_friction_id_);

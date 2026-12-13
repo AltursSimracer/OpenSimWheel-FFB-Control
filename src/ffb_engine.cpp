@@ -136,15 +136,23 @@ void FfbEngine::scan_devices() {
             continue;
         }
 
-        bool only_rel = has_rel && !has_ff && !has_joy && !test_bit(ABS_X, abs_bits) && !test_bit(ABS_Y, abs_bits) && !test_bit(ABS_Z, abs_bits) && !test_bit(ABS_RZ, abs_bits);
-        if (only_rel) {
+        std::string clean_name = trim_str(name_buf);
+        bool already_listed = false;
+        for (const auto& d : devices_) {
+            if (d.name == clean_name && d.vid == std::string(hex_v) && d.pid == std::string(hex_p)) {
+                already_listed = true;
+                break;
+            }
+        }
+        if (already_listed) {
+            // Seconda interfaccia HID dello stesso dispositivo (es. PXN-CB1 event263): legge tasti/hat/encoder senza duplicare il menu
             fds_.push_back(fd);
             continue;
         }
 
         InputDeviceInfo info;
         info.event_path = evp.string();
-        info.name = trim_str(name_buf);
+        info.name = clean_name;
         char hex_v[8], hex_p[8];
         std::snprintf(hex_v, sizeof(hex_v), "%04X", id.vendor);
         std::snprintf(hex_p, sizeof(hex_p), "%04X", id.product);
@@ -210,7 +218,15 @@ void FfbEngine::poll_inputs() {
         while (read(fd, &ev, sizeof(ev)) == static_cast<ssize_t>(sizeof(ev))) {
             if (ev.type == EV_ABS) {
                 struct input_absinfo abs{};
-                if (ioctl(fd, EVIOCGABS(ev.code), &abs) == 0 && abs.maximum > abs.minimum) {
+                if (ev.code == ABS_HAT0X) {
+                    state_.buttons[92] = (ev.value < 0); // HAT Left -> BTN #93
+                    state_.buttons[93] = (ev.value > 0); // HAT Right -> BTN #94
+                    if (ev.value != 0) state_.last_button_num = (ev.value < 0) ? 93 : 94;
+                } else if (ev.code == ABS_HAT0Y) {
+                    state_.buttons[94] = (ev.value < 0); // HAT Up -> BTN #95
+                    state_.buttons[95] = (ev.value > 0); // HAT Down -> BTN #96
+                    if (ev.value != 0) state_.last_button_num = (ev.value < 0) ? 95 : 96;
+                } else if (ioctl(fd, EVIOCGABS(ev.code), &abs) == 0 && abs.maximum > abs.minimum) {
                     float n = std::clamp(static_cast<float>(ev.value - abs.minimum) / static_cast<float>(abs.maximum - abs.minimum), 0.0f, 1.0f);
                     if (ev.code == ABS_X && fd == selected_wheel_fd_) state_.steer_norm = n * 2.0f - 1.0f;
                     else if (ev.code == ABS_Z || ev.code == ABS_GAS || (ev.code == ABS_Y && fd != selected_wheel_fd_)) state_.throttle_norm = n;
@@ -221,9 +237,10 @@ void FfbEngine::poll_inputs() {
                 if (ev.value != 0) state_.rel_wheel_delta = ev.value;
             } else if (ev.type == EV_KEY) {
                 int idx = -1;
-                if (ev.code >= BTN_JOYSTICK && ev.code < BTN_DIGI) idx = ev.code - BTN_JOYSTICK;
-                else if (ev.code >= BTN_TRIGGER_HAPPY && ev.code < BTN_TRIGGER_HAPPY + 64) idx = 64 + (ev.code - BTN_TRIGGER_HAPPY);
-                else if (ev.code >= 1 && ev.code <= 96) idx = ev.code - 1;
+                if (ev.code >= BTN_MISC && ev.code < BTN_JOYSTICK) idx = ev.code - BTN_MISC;               // 256..287 -> 0..31 (PXN-CB1 tasti/rotori)
+                else if (ev.code >= BTN_JOYSTICK && ev.code < BTN_DIGI) idx = 32 + (ev.code - BTN_JOYSTICK); // 288..319 -> 32..63
+                else if (ev.code >= BTN_TRIGGER_HAPPY && ev.code < BTN_TRIGGER_HAPPY + 32) idx = 64 + (ev.code - BTN_TRIGGER_HAPPY); // 704..735 -> 64..95 (VD10 manettini)
+                else if (ev.code >= 1 && ev.code <= 92) idx = ev.code - 1;                                   // Tasti HID standard (ESC=1, ENTER=28, ecc.)
                 if (idx >= 0 && idx < 128) {
                     state_.buttons[idx] = (ev.value != 0);
                     if (ev.value != 0) state_.last_button_num = idx + 1;

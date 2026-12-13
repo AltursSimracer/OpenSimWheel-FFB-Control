@@ -253,10 +253,59 @@ void FfbEngine::poll_inputs() {
 
     if (centering_active_ && selected_wheel_fd_ >= 0) {
         centering_ticks_++;
-        if (centering_ticks_ > 120) {
-            centering_active_ = false;
-            set_autocenter(0);
-            last_status_ = "Volante centrato (Autocenter hardware completato).";
+        float err = state_.steer_norm; // <0 sinistra, >0 destra
+        static float cal_p0 = 0.0f;
+        static int dir_for_positive_err = 0; // 0 = calibrazione, 1 = 0xC000 per err>0, -1 = 0x4000 per err>0
+        static int last_applied_dir = -1;
+
+        if (centering_ticks_ == 1) {
+            cal_p0 = err;
+            dir_for_positive_err = 0;
+            last_applied_dir = -1;
+            // Fase 1 (120ms): impulso di misura dolcissimo (7%) su 0x4000 per scoprire la polarita' del motore
+            struct ff_effect probe{};
+            probe.type = FF_CONSTANT;
+            probe.id = -1;
+            probe.direction = 0x4000;
+            probe.replay.length = 200;
+            probe.u.constant.level = 2400;
+            if (ioctl(selected_wheel_fd_, EVIOCSFF, &probe) == 0) {
+                eff_test_id_ = probe.id;
+                struct input_event play{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };
+                (void)write(selected_wheel_fd_, &play, sizeof(play));
+            }
+        } else if (centering_ticks_ == 8 && dir_for_positive_err == 0) {
+            float delta = err - cal_p0;
+            // Se 0x4000 ha aumentato steer_norm (delta > 0), allora 0x4000 spinge verso + (destra) e 0xC000 verso - (sinistra)
+            dir_for_positive_err = (delta >= 0.0f) ? 1 : -1;
+            erase_effect(eff_test_id_);
+            last_applied_dir = -1;
+        } else if (dir_for_positive_err != 0) {
+            if (std::fabs(err) <= 0.0035f || centering_ticks_ > 220) {
+                centering_active_ = false;
+                erase_effect(eff_test_id_);
+                erase_effect(eff_center_damper_id_);
+                last_status_ = (std::fabs(err) <= 0.0035f) ? "Volante centrato a 0.0 deg!" : "Centraggio completato.";
+            } else if (centering_ticks_ % 3 == 0) {
+                bool want_dir_0xC000 = (err > 0.0f) ? (dir_for_positive_err == 1) : (dir_for_positive_err == -1);
+                uint16_t target_dir = want_dir_0xC000 ? 0xC000 : 0x4000;
+                if (static_cast<int>(target_dir) != last_applied_dir) {
+                    erase_effect(eff_test_id_);
+                    last_applied_dir = static_cast<int>(target_dir);
+                }
+                struct ff_effect eff{};
+                eff.type = FF_CONSTANT;
+                eff.id = static_cast<int16_t>(eff_test_id_);
+                eff.direction = target_dir;
+                eff.replay.length = 250;
+                float mag = std::clamp(std::fabs(err) * 9500.0f + 1900.0f, 1900.0f, 5200.0f);
+                eff.u.constant.level = static_cast<int16_t>(mag);
+                if (ioctl(selected_wheel_fd_, EVIOCSFF, &eff) == 0) {
+                    eff_test_id_ = eff.id;
+                    struct input_event play{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };
+                    (void)write(selected_wheel_fd_, &play, sizeof(play));
+                }
+            }
         }
     }
 }
@@ -345,10 +394,20 @@ bool FfbEngine::run_test_effect(int test_type) {
     if (test_type == 1) {
         erase_effect(eff_center_damper_id_);
         erase_effect(eff_test_id_);
-        set_autocenter(45);
+        struct ff_effect dmp{};
+        dmp.type = FF_DAMPER;
+        dmp.id = -1;
+        dmp.direction = 0x4000;
+        dmp.replay.length = 3000;
+        dmp.u.condition[0] = { 0x7FFF, 0x7FFF, 13000, 13000, 0, 0 };
+        if (ioctl(fd, EVIOCSFF, &dmp) == 0) {
+            eff_center_damper_id_ = dmp.id;
+            struct input_event p{ {}, EV_FF, static_cast<uint16_t>(eff_center_damper_id_), 1 };
+            (void)write(fd, &p, sizeof(p));
+        }
         centering_active_ = true;
         centering_ticks_ = 0;
-        last_status_ = "Centraggio hardware nativo (Autocenter 45% per 2s)...";
+        last_status_ = "Centraggio auto-calibrante verso 0.0 deg...";
         return true;
     } else if (test_type == 2) {
         eff.type = FF_PERIODIC;

@@ -250,6 +250,7 @@ void FfbEngine::poll_inputs() {
     int cnt = 0;
     for (bool b : state_.buttons) if (b) cnt++;
     state_.active_button_count = cnt;
+    apply_pedal_calibration();
 
     if (centering_active_ && selected_wheel_fd_ >= 0) {
         centering_ticks_++;
@@ -452,7 +453,10 @@ bool FfbEngine::save_profile(const std::string& name, int g, int a, int r, int d
     if (clean.empty()) clean = "Default";
     std::ofstream out(dir / (clean + ".ini"));
     if (!out.is_open()) return false;
-    out << "gain=" << g << "\nautocenter=" << a << "\nrange=" << r << "\ndamper=" << d << "\nfriction=" << f << "\nspring=" << s << "\n";
+    out << "gain=" << g << "\nautocenter=" << a << "\nrange=" << r << "\ndamper=" << d << "\nfriction=" << f << "\nspring=" << s << "\n"
+        << "p0_min=" << pedal_curves[0].dz_min_pct << "\np0_max=" << pedal_curves[0].dz_max_pct << "\np0_gam=" << pedal_curves[0].gamma << "\n"
+        << "p1_min=" << pedal_curves[1].dz_min_pct << "\np1_max=" << pedal_curves[1].dz_max_pct << "\np1_gam=" << pedal_curves[1].gamma << "\n"
+        << "p2_min=" << pedal_curves[2].dz_min_pct << "\np2_max=" << pedal_curves[2].dz_max_pct << "\np2_gam=" << pedal_curves[2].gamma << "\n";
     last_status_ = "Profilo salvato: " + clean;
     return true;
 }
@@ -469,6 +473,9 @@ bool FfbEngine::load_profile(const std::string& name, int& g, int& a, int& r, in
         int v = std::atoi(trim_str(line.substr(eq + 1)).c_str());
         if (k == "gain") g = v; else if (k == "autocenter") a = v; else if (k == "range") r = v;
         else if (k == "damper") d = v; else if (k == "friction") f = v; else if (k == "spring") s = v;
+        else if (k == "p0_min") pedal_curves[0].dz_min_pct = v; else if (k == "p0_max") pedal_curves[0].dz_max_pct = v; else if (k == "p0_gam") pedal_curves[0].gamma = std::atof(trim_str(line.substr(eq + 1)).c_str());
+        else if (k == "p1_min") pedal_curves[1].dz_min_pct = v; else if (k == "p1_max") pedal_curves[1].dz_max_pct = v; else if (k == "p1_gam") pedal_curves[1].gamma = std::atof(trim_str(line.substr(eq + 1)).c_str());
+        else if (k == "p2_min") pedal_curves[2].dz_min_pct = v; else if (k == "p2_max") pedal_curves[2].dz_max_pct = v; else if (k == "p2_gam") pedal_curves[2].gamma = std::atof(trim_str(line.substr(eq + 1)).c_str());
     }
     last_status_ = "Profilo caricato: " + name;
     return true;
@@ -516,6 +523,20 @@ void FfbEngine::create_default_profiles() {
     save_profile("AMS2",    85, 0, 540, 15, 10, 0);
     save_profile("RRRE",    85, 0, 540, 15, 10, 0);
     last_status_ = "Profili base creati (Default, LMU, ACC, AC, RF2, AMS2, RRRE)!";
+}
+
+
+void FfbEngine::apply_pedal_calibration() {
+    auto eval_curve = [](float raw, const PedalCurve& c) -> float {
+        float lo = std::clamp(c.dz_min_pct / 100.0f, 0.0f, 0.45f);
+        float hi = std::clamp(c.dz_max_pct / 100.0f, lo + 0.10f, 1.0f);
+        float norm = std::clamp((raw - lo) / (hi - lo), 0.0f, 1.0f);
+        float g = std::clamp(c.gamma, 0.40f, 3.00f);
+        return std::pow(norm, g);
+    };
+    state_.clutch_cal   = eval_curve(state_.clutch_norm, pedal_curves[0]);
+    state_.brake_cal    = eval_curve(state_.brake_norm, pedal_curves[1]);
+    state_.throttle_cal = eval_curve(state_.throttle_norm, pedal_curves[2]);
 }
 
 } // namespace osw_ffb

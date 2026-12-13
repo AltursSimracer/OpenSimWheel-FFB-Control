@@ -28,11 +28,20 @@ struct InputDeviceInfo {
     int current_range = 900;
 };
 
+struct PedalCurve {
+    int dz_min_pct = 0;    // 0..25%
+    int dz_max_pct = 100;  // 75..100%
+    float gamma = 1.0f;    // 0.50..2.50
+};
+
 struct LiveInputState {
     float steer_norm = 0.0f;      // -1.0 .. +1.0
     float throttle_norm = 0.0f;   //  0.0 ..  1.0
     float brake_norm = 0.0f;      //  0.0 ..  1.0
     float clutch_norm = 0.0f;     //  0.0 ..  1.0
+    float throttle_cal = 0.0f;
+    float brake_cal = 0.0f;
+    float clutch_cal = 0.0f;
     std::array<bool, 128> buttons{};
     int active_button_count = 0;
     int last_button_num = 0;
@@ -68,6 +77,8 @@ public:
     std::vector<std::string> list_profiles() const;
     std::string detect_running_sim() const;
     void create_default_profiles();
+    std::array<PedalCurve, 3> pedal_curves{}; // 0=Clutch, 1=Brake, 2=Throttle
+    void apply_pedal_calibration();
 
     std::string last_status() const { return last_status_; }
 

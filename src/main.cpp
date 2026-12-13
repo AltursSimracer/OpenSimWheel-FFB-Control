@@ -244,31 +244,55 @@ int main() {
         float deg_now = st_in.steer_norm * (range_deg * 0.5f);
 
         ImVec2 p0 = ImGui::GetCursorScreenPos();
-        float cx = p0.x + 185.0f, cy = p0.y + 82.0f, rad = 68.0f;
+        float cx = p0.x + 185.0f, cy = p0.y + 62.0f, rad = 52.0f;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddCircle(ImVec2(cx, cy), rad, IM_COL32(60, 85, 115, 255), 48, 8.0f);
         float ang_rad = (deg_now - 90.0f) * 3.14159265f / 180.0f;
         ImVec2 rim_pt(cx + std::cos(ang_rad) * rad, cy + std::sin(ang_rad) * rad);
         dl->AddLine(ImVec2(cx, cy), rim_pt, IM_COL32(0, 229, 255, 255), 4.0f);
         dl->AddCircleFilled(rim_pt, 7.0f, IM_COL32(250, 204, 21, 255));
-        ImGui::Dummy(ImVec2(370.0f, 168.0f));
+        ImGui::Dummy(ImVec2(370.0f, 124.0f));
 
         char deg_str[64];
         std::snprintf(deg_str, sizeof(deg_str), "Sterzo: %+.1f deg  (%.0f%%)", deg_now, st_in.steer_norm * 100.0f);
         ImGui::Text("%s", deg_str);
         ImGui::Spacing();
 
+        char b_cl[48], b_br[48], b_th[48];
+        std::snprintf(b_cl, sizeof(b_cl), "%s  %.0f%% (RAW %.0f%%)", tr("FRIZIONE","CLUTCH","KUPPLUNG","EMBRAGUE","EMBRAYAGE"), st_in.clutch_cal * 100.0f, st_in.clutch_norm * 100.0f);
+        std::snprintf(b_br, sizeof(b_br), "%s  %.0f%% (RAW %.0f%%)", tr("FRENO","BRAKE","BREMSE","FRENO","FREIN"), st_in.brake_cal * 100.0f, st_in.brake_norm * 100.0f);
+        std::snprintf(b_th, sizeof(b_th), "%s  %.0f%% (RAW %.0f%%)", tr("ACCELERATORE","THROTTLE","GAS","ACELERADOR","ACCELERATEUR"), st_in.throttle_cal * 100.0f, st_in.throttle_norm * 100.0f);
+
         ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.15f, 0.55f, 0.95f, 1.0f));
-        ImGui::ProgressBar(st_in.clutch_norm, ImVec2(-1, 20.0f), tr("FRIZIONE","CLUTCH","KUPPLUNG","EMBRAGUE","EMBRAYAGE"));
+        ImGui::ProgressBar(st_in.clutch_cal, ImVec2(-1, 17.0f), b_cl);
         ImGui::PopStyleColor();
 
         ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.90f, 0.22f, 0.22f, 1.0f));
-        ImGui::ProgressBar(st_in.brake_norm, ImVec2(-1, 20.0f), tr("FRENO","BRAKE","BREMSE","FRENO","FREIN"));
+        ImGui::ProgressBar(st_in.brake_cal, ImVec2(-1, 17.0f), b_br);
         ImGui::PopStyleColor();
 
         ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.15f, 0.80f, 0.38f, 1.0f));
-        ImGui::ProgressBar(st_in.throttle_norm, ImVec2(-1, 20.0f), tr("ACCELERATORE","THROTTLE","GAS","ACELERADOR","ACCELERATEUR"));
+        ImGui::ProgressBar(st_in.throttle_cal, ImVec2(-1, 17.0f), b_th);
         ImGui::PopStyleColor();
+
+        if (ImGui::TreeNode(tr("Curva & Zone Morte Pedali (DZ / Gamma)", "Pedal Deadzones & Gamma Curves", "Pedal-Totzonen & Gamma", "Zonas Muertas y Gamma Pedales", "Zones Mortes & Gamma Pedales"))) {
+            const char* pnames[3] = { "Frizione", "Freno", "Gas" };
+            for (int pi = 0; pi < 3; ++pi) {
+                ImGui::PushID(pi);
+                ImGui::Text("%-8s", pnames[pi]);
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(72.0f);
+                ImGui::SliderInt("Min", &engine.pedal_curves[pi].dz_min_pct, 0, 25, "%d%%");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(72.0f);
+                ImGui::SliderInt("Max", &engine.pedal_curves[pi].dz_max_pct, 75, 100, "%d%%");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(78.0f);
+                ImGui::SliderFloat("Gam", &engine.pedal_curves[pi].gamma, 0.50f, 2.50f, "%.2f");
+                ImGui::PopID();
+            }
+            ImGui::TreePop();
+        }
 
         ImGui::Spacing();
         ImGui::Separator();

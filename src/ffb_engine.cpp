@@ -298,7 +298,9 @@ void FfbEngine::poll_inputs() {
                 eff.id = static_cast<int16_t>(eff_test_id_);
                 eff.direction = target_dir;
                 eff.replay.length = 250;
-                float mag = std::clamp(std::fabs(err) * 9500.0f + 1900.0f, 1900.0f, 5200.0f);
+                float ramp = std::clamp(static_cast<float>(centering_ticks_ - 8) / 22.0f, 0.25f, 1.0f);
+                float base_mag = std::clamp(std::fabs(err) * 6500.0f + 1350.0f, 1350.0f, 3600.0f);
+                float mag = base_mag * ramp;
                 eff.u.constant.level = static_cast<int16_t>(mag);
                 if (ioctl(selected_wheel_fd_, EVIOCSFF, &eff) == 0) {
                     eff_test_id_ = eff.id;
@@ -399,7 +401,7 @@ bool FfbEngine::run_test_effect(int test_type) {
         dmp.id = -1;
         dmp.direction = 0x4000;
         dmp.replay.length = 3000;
-        dmp.u.condition[0] = { 0x7FFF, 0x7FFF, 13000, 13000, 0, 0 };
+        dmp.u.condition[0] = { 0x7FFF, 0x7FFF, 20000, 20000, 0, 0 };
         if (ioctl(fd, EVIOCSFF, &dmp) == 0) {
             eff_center_damper_id_ = dmp.id;
             struct input_event p{ {}, EV_FF, static_cast<uint16_t>(eff_center_damper_id_), 1 };

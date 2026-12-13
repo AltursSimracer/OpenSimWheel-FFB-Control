@@ -99,7 +99,7 @@ int main() {
 
         ImGui::TextColored(ImVec4(0.0f, 0.90f, 1.0f, 1.0f), "OPENSIMWHEEL FFB CONTROL");
         ImGui::SameLine();
-        ImGui::TextDisabled("Linux DD "Linux Direct Drive & Steering Wheel Manager (evdev / PIDFF)" Wheel Manager (evdev / PIDFF)");
+        ImGui::TextDisabled("Linux DD & Wheel Manager (evdev / PIDFF)");
         ImGui::SameLine(565.0f);
         for (const char* lc : {"it","en","de","es","fr"}) {
             ImGui::PushStyleColor(ImGuiCol_Button, (lang == lc) ? ImVec4(0.06f, 0.55f, 0.85f, 1.0f) : ImVec4(0.14f, 0.18f, 0.24f, 1.0f));

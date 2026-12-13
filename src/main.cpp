@@ -296,17 +296,39 @@ int main() {
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
-        ImGui::Text("Attivi: %d  |  Ultimo: #%d  |  Encoder: %+d", st_in.active_button_count, st_in.last_button_num, st_in.rel_wheel_delta);
+        int last_b = st_in.last_button_num;
+        const char* active_lbl = (last_b >= 1 && last_b <= 96 && !engine.button_labels[last_b - 1].empty())
+            ? engine.button_labels[last_b - 1].c_str() : "-";
+        ImGui::Text("Attivi: %d | Ultimo: #%d [%s] | Enc: %+d", st_in.active_button_count, last_b, active_lbl, st_in.rel_wheel_delta);
         for (int b = 0; b < 96; ++b) {
             if (b % 16 != 0) ImGui::SameLine(0.0f, 3.0f);
             bool on = st_in.buttons[b];
-            ImGui::PushStyleColor(ImGuiCol_Button, on ? ImVec4(0.06f, 0.78f, 0.42f, 1.0f) : ImVec4(0.14f, 0.18f, 0.24f, 1.0f));
+            bool has_lbl = !engine.button_labels[b].empty();
+            ImVec4 col = on ? ImVec4(0.06f, 0.78f, 0.42f, 1.0f) : (has_lbl ? ImVec4(0.16f, 0.30f, 0.48f, 1.0f) : ImVec4(0.14f, 0.18f, 0.24f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, col);
             char bl[8];
             std::snprintf(bl, sizeof(bl), "%d", b + 1);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 2.0f));
-            ImGui::Button(bl, ImVec2(19.5f, 17.0f));
+            ImGui::Button(bl, ImVec2(19.5f, 16.0f));
+            if (ImGui::IsItemHovered()) {
+                if (has_lbl) ImGui::SetTooltip("BTN #%d: %s", b + 1, engine.button_labels[b].c_str());
+                else ImGui::SetTooltip("BTN #%d (nessuna etichetta)", b + 1);
+            }
             ImGui::PopStyleVar();
             ImGui::PopStyleColor();
+        }
+        static char btn_lbl_buf[48] = "";
+        static int last_synced_b = -1;
+        if (last_b >= 1 && last_b <= 96 && last_b != last_synced_b) {
+            last_synced_b = last_b;
+            std::snprintf(btn_lbl_buf, sizeof(btn_lbl_buf), "%s", engine.button_labels[last_b - 1].c_str());
+        }
+        ImGui::SetNextItemWidth(250.0f);
+        ImGui::InputTextWithHint("##BtnLbl", "Nome tasto/manettino (es. TC+, Pit)...", btn_lbl_buf, sizeof(btn_lbl_buf));
+        ImGui::SameLine();
+        if (ImGui::Button("ASSEGNA", ImVec2(105.0f, 22.0f)) && last_b >= 1 && last_b <= 96) {
+            engine.button_labels[last_b - 1] = btn_lbl_buf;
+            engine.save_button_labels();
         }
         ImGui::EndChild();
 

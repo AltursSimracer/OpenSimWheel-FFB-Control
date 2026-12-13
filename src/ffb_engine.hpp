@@ -79,6 +79,9 @@ public:
     void create_default_profiles();
     std::array<PedalCurve, 3> pedal_curves{}; // 0=Clutch, 1=Brake, 2=Throttle
     void apply_pedal_calibration();
+    std::array<std::string, 96> button_labels{};
+    void save_button_labels() const;
+    void load_button_labels();
 
     std::string last_status() const { return last_status_; }
 

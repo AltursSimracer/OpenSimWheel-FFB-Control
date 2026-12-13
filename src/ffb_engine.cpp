@@ -49,7 +49,7 @@ std::string find_sysfs_range(const fs::path& event_sysfs) {
 }
 } // namespace
 
-FfbEngine::FfbEngine() { scan_devices(); }
+FfbEngine::FfbEngine() { load_button_labels(); scan_devices(); }
 FfbEngine::~FfbEngine() { stop_all_effects(); close_fds(); }
 
 void FfbEngine::close_fds() {
@@ -544,6 +544,31 @@ void FfbEngine::apply_pedal_calibration() {
     state_.clutch_cal   = eval_curve(state_.clutch_norm, pedal_curves[0]);
     state_.brake_cal    = eval_curve(state_.brake_norm, pedal_curves[1]);
     state_.throttle_cal = eval_curve(state_.throttle_norm, pedal_curves[2]);
+}
+
+
+void FfbEngine::save_button_labels() const {
+    std::error_code ec;
+    fs::path dir = fs::path(std::getenv("HOME") ? std::getenv("HOME") : ".") / ".config/opensimwheel-ffb";
+    fs::create_directories(dir, ec);
+    std::ofstream out(dir / "button_labels.ini");
+    if (!out.is_open()) return;
+    for (int i = 0; i < 96; ++i) {
+        if (!button_labels[i].empty()) out << (i + 1) << "=" << button_labels[i] << "\n";
+    }
+}
+
+void FfbEngine::load_button_labels() {
+    fs::path p = fs::path(std::getenv("HOME") ? std::getenv("HOME") : ".") / ".config/opensimwheel-ffb/button_labels.ini";
+    std::ifstream in(p);
+    if (!in.is_open()) return;
+    std::string line;
+    while (std::getline(in, line)) {
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        int num = std::atoi(trim_str(line.substr(0, eq)).c_str());
+        if (num >= 1 && num <= 96) button_labels[num - 1] = trim_str(line.substr(eq + 1));
+    }
 }
 
 } // namespace osw_ffb

@@ -268,7 +268,7 @@ void FfbEngine::poll_inputs() {
             probe.id = -1;
             probe.direction = 0x4000;
             probe.replay.length = 200;
-            probe.u.constant.level = 2400;
+            probe.u.constant.level = 1500;
             if (ioctl(selected_wheel_fd_, EVIOCSFF, &probe) == 0) {
                 eff_test_id_ = probe.id;
                 struct input_event play{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };
@@ -298,8 +298,8 @@ void FfbEngine::poll_inputs() {
                 eff.id = static_cast<int16_t>(eff_test_id_);
                 eff.direction = target_dir;
                 eff.replay.length = 250;
-                float ramp = std::clamp(static_cast<float>(centering_ticks_ - 8) / 22.0f, 0.25f, 1.0f);
-                float base_mag = std::clamp(std::fabs(err) * 6500.0f + 1350.0f, 1350.0f, 3600.0f);
+                float ramp = std::clamp(static_cast<float>(centering_ticks_ - 8) / 36.0f, 0.15f, 1.0f);
+                float base_mag = std::clamp(std::fabs(err) * 4200.0f + 950.0f, 950.0f, 2450.0f);
                 float mag = base_mag * ramp;
                 eff.u.constant.level = static_cast<int16_t>(mag);
                 if (ioctl(selected_wheel_fd_, EVIOCSFF, &eff) == 0) {
@@ -401,7 +401,7 @@ bool FfbEngine::run_test_effect(int test_type) {
         dmp.id = -1;
         dmp.direction = 0x4000;
         dmp.replay.length = 3000;
-        dmp.u.condition[0] = { 0x7FFF, 0x7FFF, 20000, 20000, 0, 0 };
+        dmp.u.condition[0] = { 0x7FFF, 0x7FFF, 24500, 24500, 0, 0 };
         if (ioctl(fd, EVIOCSFF, &dmp) == 0) {
             eff_center_damper_id_ = dmp.id;
             struct input_event p{ {}, EV_FF, static_cast<uint16_t>(eff_center_damper_id_), 1 };

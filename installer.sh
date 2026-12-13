@@ -15,7 +15,7 @@ mkdir -p "$INSTALL_DIR" "$APP_DIR" "$ICON_DIR"
 if [ -x "$SCRIPT_DIR/build/osw_ffb_control" ]; then
     cp -f "$SCRIPT_DIR/build/osw_ffb_control" "$INSTALL_DIR/osw_ffb_control"
 else
-    PREBUILT_URL="https://https://github.comAltursSimracer/OpenSimWheel-FFB-Control/releases/latest/download/OpenSimWheel-FFB-Control-x86_64.AppImage"
+    PREBUILT_URL="https://github.com/AltursSimracer/OpenSimWheel-FFB-Control/releases/latest/download/OpenSimWheel-FFB-Control-x86_64.AppImage"
     if command -v curl >/dev/null 2>&1 && curl -fsSL --connect-timeout 6 "$PREBUILT_URL" -o "$INSTALL_DIR/osw_ffb_control"; then
         chmod +x "$INSTALL_DIR/osw_ffb_control"
     else

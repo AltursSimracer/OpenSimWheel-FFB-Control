@@ -253,11 +253,10 @@ void FfbEngine::poll_inputs() {
 
     if (centering_active_ && selected_wheel_fd_ >= 0) {
         centering_ticks_++;
-        if (centering_ticks_ > 150) {
+        if (centering_ticks_ > 120) {
             centering_active_ = false;
-            erase_effect(eff_test_id_);
-            erase_effect(eff_center_damper_id_);
-            last_status_ = "Centraggio morbido completato.";
+            set_autocenter(0);
+            last_status_ = "Volante centrato (Autocenter hardware completato).";
         }
     }
 }
@@ -345,31 +344,11 @@ bool FfbEngine::run_test_effect(int test_type) {
 
     if (test_type == 1) {
         erase_effect(eff_center_damper_id_);
-        struct ff_effect dmp{};
-        dmp.type = FF_DAMPER;
-        dmp.id = -1;
-        dmp.direction = 0x4000;
-        dmp.replay.length = 2500;
-        dmp.u.condition[0] = { 0x7FFF, 0x7FFF, 12000, 12000, 0, 0 };
-        if (ioctl(fd, EVIOCSFF, &dmp) == 0) {
-            eff_center_damper_id_ = dmp.id;
-            struct input_event p{ {}, EV_FF, static_cast<uint16_t>(eff_center_damper_id_), 1 };
-            (void)write(fd, &p, sizeof(p));
-        }
-        struct ff_effect spr{};
-        spr.type = FF_SPRING;
-        spr.id = -1;
-        spr.direction = 0x4000;
-        spr.replay.length = 2500;
-        spr.u.condition[0] = { 0x4000, 0x4000, 11000, 11000, 0, 0 };
-        if (ioctl(fd, EVIOCSFF, &spr) == 0) {
-            eff_test_id_ = spr.id;
-            struct input_event p2{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };
-            (void)write(fd, &p2, sizeof(p2));
-        }
+        erase_effect(eff_test_id_);
+        set_autocenter(45);
         centering_active_ = true;
         centering_ticks_ = 0;
-        last_status_ = "Centraggio morbido a molla + smorzamento (2.5s)...";
+        last_status_ = "Centraggio hardware nativo (Autocenter 45% per 2s)...";
         return true;
     } else if (test_type == 2) {
         eff.type = FF_PERIODIC;

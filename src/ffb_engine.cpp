@@ -75,16 +75,23 @@ void FfbEngine::scan_devices() {
 
     for (const auto& evp : ev_paths) {
         fs::path sys_ev_pre = fs::path("/sys/class/input") / evp.filename();
-        std::string ff_cap = "0", abs_cap = "0", pre_name = "";
+        std::string ff_cap = "0", abs_cap = "0", rel_cap = "0", pre_name = "", uev_line = "";
         { std::ifstream f1(sys_ev_pre / "device/capabilities/ff"); std::getline(f1, ff_cap); }
         { std::ifstream f2(sys_ev_pre / "device/capabilities/abs"); std::getline(f2, abs_cap); }
+        { std::ifstream f2b(sys_ev_pre / "device/capabilities/rel"); std::getline(f2b, rel_cap); }
         { std::ifstream f3(sys_ev_pre / "device/name"); std::getline(f3, pre_name); }
+        { std::ifstream f4(sys_ev_pre / "device/uevent"); std::string l; while (std::getline(f4, l)) uev_line += l + " "; }
         std::string upre = to_upper(pre_name);
         if (upre.find("KEYBOARD") != std::string::npos || upre.find("MOUSE") != std::string::npos || upre.find("CONSUMER CONTROL") != std::string::npos || upre.find("SYSTEM CONTROL") != std::string::npos) {
             continue;
         }
+        std::string uuev = to_upper(uev_line);
         bool maybe_sim = (trim_str(ff_cap) != "0" && !ff_cap.empty()) ||
                          (trim_str(abs_cap) != "0" && !abs_cap.empty()) ||
+                         (trim_str(rel_cap) != "0" && !rel_cap.empty()) ||
+                         uuev.find("36E6") != std::string::npos ||
+                         uuev.find("044F") != std::string::npos ||
+                         uuev.find("346E") != std::string::npos ||
                          upre.find("PXN") != std::string::npos ||
                          upre.find("WHEEL") != std::string::npos ||
                          upre.find("PEDAL") != std::string::npos ||

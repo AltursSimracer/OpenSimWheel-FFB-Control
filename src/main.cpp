@@ -87,7 +87,7 @@ int main() {
             if (last_ev_count != 0 && cnt != last_ev_count) engine.scan_devices();
             last_ev_count = cnt;
 
-            static bool auto_switch_sim = true;
+            static bool auto_switch_sim = false;
             static std::string last_detected_sim = "";
             if (auto_switch_sim) {
                 std::string sim_now = engine.detect_running_sim();
@@ -212,9 +212,8 @@ int main() {
         ImGui::Separator();
         ImGui::Spacing();
         ImGui::TextColored(ImVec4(0.25f, 0.85f, 0.45f, 1.0f), tr("4. PROFILI SIMULATORE","4. SIMULATOR PROFILES","4. SIMULATOR-PROFILE","4. PERFILES DE SIMULADOR","4. PROFILS SIMULATEUR"));
-        static bool auto_sw_ui = true;
         ImGui::SameLine(245.0f);
-        ImGui::Checkbox(tr("Auto-Switch Giochi","Auto-Switch Games","Auto-Profil Spiele","Auto-Perfil Juegos","Auto-Profil Jeux"), &auto_sw_ui);
+        ImGui::Checkbox(tr("Auto-Switch Giochi","Auto-Switch Games","Auto-Profil Spiele","Auto-Perfil Juegos","Auto-Profil Jeux"), &auto_switch_sim);
         ImGui::SetNextItemWidth(165.0f);
         ImGui::InputText("##ProfName", profile_buf, sizeof(profile_buf));
         ImGui::SameLine();

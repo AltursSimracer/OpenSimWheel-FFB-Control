@@ -241,7 +241,7 @@ bool FfbEngine::update_passive_effects(int damper_pct, int friction_pct, int spr
         eff.id = static_cast<int16_t>(id_slot);
         eff.direction = 0x4000;
         int16_t coeff = static_cast<int16_t>(std::clamp(pct, 0, 100) * 32767 / 100);
-        eff.u.condition = { 0x7FFF, 0x7FFF, coeff, coeff, 0, 0 };
+        eff.u.condition[0] = { 0x7FFF, 0x7FFF, coeff, coeff, 0, 0 };
         if (ioctl(fd, EVIOCSFF, &eff) == 0) {
             id_slot = eff.id;
             struct input_event play{ {}, EV_FF, static_cast<uint16_t>(id_slot), 1 };
@@ -269,7 +269,7 @@ bool FfbEngine::run_test_effect(int test_type) {
 
     if (test_type == 1) {
         eff.type = FF_SPRING;
-        eff.u.condition = { 0x7FFF, 0x7FFF, 22000, 22000, 0, 0 };
+        eff.u.condition[0] = { 0x7FFF, 0x7FFF, 22000, 22000, 0, 0 };
         last_status_ = "Test: Molla centrale (2.2s)";
     } else if (test_type == 2) {
         eff.type = FF_PERIODIC;

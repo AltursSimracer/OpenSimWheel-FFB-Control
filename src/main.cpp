@@ -214,14 +214,16 @@ int main() {
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
-        ImGui::Text("Pulsanti / Manettini Premuti: %d", st_in.active_button_count);
-        for (int b = 0; b < 48; ++b) {
-            if (b % 12 != 0) ImGui::SameLine(0.0f, 4.0f);
+        ImGui::Text("Attivi: %d  |  Ultimo: #%d  |  Encoder: %+d", st_in.active_button_count, st_in.last_button_num, st_in.rel_wheel_delta);
+        for (int b = 0; b < 96; ++b) {
+            if (b % 16 != 0) ImGui::SameLine(0.0f, 3.0f);
             bool on = st_in.buttons[b];
             ImGui::PushStyleColor(ImGuiCol_Button, on ? ImVec4(0.06f, 0.78f, 0.42f, 1.0f) : ImVec4(0.14f, 0.18f, 0.24f, 1.0f));
             char bl[8];
             std::snprintf(bl, sizeof(bl), "%d", b + 1);
-            ImGui::Button(bl, ImVec2(25.0f, 20.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 2.0f));
+            ImGui::Button(bl, ImVec2(19.5f, 17.0f));
+            ImGui::PopStyleVar();
             ImGui::PopStyleColor();
         }
         ImGui::EndChild();

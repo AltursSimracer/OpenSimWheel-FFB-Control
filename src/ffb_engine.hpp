@@ -35,6 +35,8 @@ struct LiveInputState {
     float clutch_norm = 0.0f;     //  0.0 ..  1.0
     std::array<bool, 128> buttons{};
     int active_button_count = 0;
+    int last_button_num = 0;
+    int rel_wheel_delta = 0;
 };
 
 class FfbEngine {

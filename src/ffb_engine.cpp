@@ -94,7 +94,8 @@ void FfbEngine::scan_devices() {
         if (test_bit(EV_FF, ev_bits))  ioctl(fd, EVIOCGBIT(EV_FF, sizeof(ff_bits)), ff_bits);
 
         bool has_ff = rw && test_bit(EV_FF, ev_bits);
-        bool has_axes = test_bit(ABS_X, abs_bits) || test_bit(ABS_Y, abs_bits) || test_bit(ABS_Z, abs_bits) || test_bit(ABS_RZ, abs_bits);
+        bool has_rel = test_bit(EV_REL, ev_bits);
+        bool has_axes = has_rel || test_bit(ABS_X, abs_bits) || test_bit(ABS_Y, abs_bits) || test_bit(ABS_Z, abs_bits) || test_bit(ABS_RZ, abs_bits);
         bool has_joy = false;
         for (int b = BTN_JOYSTICK; b < BTN_DIGI; ++b) if (test_bit(b, key_bits)) { has_joy = true; break; }
 
@@ -173,11 +174,16 @@ void FfbEngine::poll_inputs() {
                     else if (ev.code == ABS_RZ || ev.code == ABS_BRAKE || (ev.code == ABS_RX && static_cast<int>(i) != selected_wheel_)) state_.brake_norm = n;
                     else if (ev.code == ABS_RY || (ev.code == ABS_X && static_cast<int>(i) != selected_wheel_)) state_.clutch_norm = n;
                 }
+            } else if (ev.type == EV_REL) {
+                if (ev.value != 0) state_.rel_wheel_delta = ev.value;
             } else if (ev.type == EV_KEY) {
                 int idx = -1;
                 if (ev.code >= BTN_JOYSTICK && ev.code < BTN_DIGI) idx = ev.code - BTN_JOYSTICK;
-                else if (ev.code >= BTN_TRIGGER_HAPPY && ev.code < BTN_TRIGGER_HAPPY + 40) idx = 64 + (ev.code - BTN_TRIGGER_HAPPY);
-                if (idx >= 0 && idx < 128) state_.buttons[idx] = (ev.value != 0);
+                else if (ev.code >= BTN_TRIGGER_HAPPY && ev.code < BTN_TRIGGER_HAPPY + 64) idx = 64 + (ev.code - BTN_TRIGGER_HAPPY);
+                if (idx >= 0 && idx < 128) {
+                    state_.buttons[idx] = (ev.value != 0);
+                    if (ev.value != 0) state_.last_button_num = idx + 1;
+                }
             }
         }
     }

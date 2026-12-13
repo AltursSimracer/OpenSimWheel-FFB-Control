@@ -75,7 +75,8 @@ void FfbEngine::scan_devices() {
 
     for (const auto& evp : ev_paths) {
         fs::path sys_ev_pre = fs::path("/sys/class/input") / evp.filename();
-        std::string ff_cap = "0", abs_cap = "0", rel_cap = "0", pre_name = "", uev_line = "";
+        std::string ff_cap = "0", abs_cap = "0", rel_cap = "0", key_cap = "0", pre_name = "", uev_line = "";
+        { std::ifstream fk(sys_ev_pre / "device/capabilities/key"); std::getline(fk, key_cap); }
         { std::ifstream f1(sys_ev_pre / "device/capabilities/ff"); std::getline(f1, ff_cap); }
         { std::ifstream f2(sys_ev_pre / "device/capabilities/abs"); std::getline(f2, abs_cap); }
         { std::ifstream f2b(sys_ev_pre / "device/capabilities/rel"); std::getline(f2b, rel_cap); }
@@ -89,6 +90,7 @@ void FfbEngine::scan_devices() {
         bool maybe_sim = (trim_str(ff_cap) != "0" && !ff_cap.empty()) ||
                          (trim_str(abs_cap) != "0" && !abs_cap.empty()) ||
                          (trim_str(rel_cap) != "0" && !rel_cap.empty()) ||
+                         (trim_str(key_cap) != "0" && !key_cap.empty()) ||
                          uuev.find("36E6") != std::string::npos ||
                          uuev.find("044F") != std::string::npos ||
                          uuev.find("346E") != std::string::npos ||

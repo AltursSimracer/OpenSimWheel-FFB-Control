@@ -1,0 +1,84 @@
+================================================================================
+  OPENSIMWHEEL FFB CONTROL — GUIDA AL SALVATAGGIO DEL SETUP & PROFILI
+================================================================================
+
+[IT] ITALIANO — COME SALVARE E GESTIRE IL PROPRIO SETUP
+--------------------------------------------------------------------------------
+1. SALVATAGGIO AUTOMATICO (ULTIMA SESSIONE)
+   - Ogni volta che muovi uno slider (Forza FFB, Angolo di rotazione, Smorzamento,
+     Attrito, Molla o la casella Auto-Switch Giochi), OpenSimWheel FFB Control
+     salva istantaneamente i valori su disco.
+   - Alla riapertura del programma ritroverai automaticamente le tue ultime
+     impostazioni attive, senza doverle reimpostare.
+
+2. SALVARE UN PROFILO SPECIFICO PER OGNI SIMULATORE (4. PROFILI SIMULATORE)
+   - Regola i cursori come preferisci (es. 540° per GT3, 360° per Formula,
+     900° per Rally o Stradali).
+   - Nella sezione "4. PROFILI SIMULATORE" scrivi un nome nella casella di testo
+     (esempio: GT3_540, F1_360, Rally_900, oppure il nome del gioco) e premi
+     il pulsante [ SALVA ].
+   - Per richiamare un profilo salvato in qualsiasi momento, scrivi o seleziona
+     il suo nome e premi [ CARICA ].
+   - Per tornare ai valori sicuri di partenza, premi [ BASE ].
+
+3. CAMBIO AUTOMATICO QUANDO AVVII UN GIOCO (AUTO-SWITCH GIOCHI)
+   - Lascia spuntata la casella "Auto-Switch Giochi".
+   - Quando avvii un simulatore, il programma lo riconosce automaticamente:
+     * Formula (F1 23/24/25) -> carica "F1_360" (o imposta 360°)
+     * GT3 / Turismo / Endurance (ACC, AC, ACE, LMU, rF2, RRRE, PMR) -> carica
+       "GT3_540" (o imposta 540°)
+     * Rally / Drift (DiRT Rally 2.0, EA WRC, RBR, BeamNG) -> carica
+       "Rally_900" (o imposta 900°)
+   - Suggerimento: se salvi i tuoi profili personali esattamente con i nomi
+     GT3_540, F1_360 o Rally_900, il programma userà i tuoi valori personalizzati!
+
+4. SALVATAGGIO DELLO ZERO MANUALE DEL VOLANTE
+   - Se dopo la centratura la corona risulta leggermente inclinata, allineala
+     dritta con le mani e premi [ IMPOSTA ZERO A MANO ] sotto l'indicatore del
+     volante.
+   - Il nuovo punto 0.0° viene applicato subito al kernel Linux e salvato su
+     disco per le sessioni future. Premi [ RESET ZERO ] per tornare allo zero
+     di fabbrica del sensore.
+
+5. DOVE SI TROVANO I FILE DI SALVATAGGIO SUL PC
+   Tutti i file sono salvati nella tua cartella utente:
+     ~/.config/opensimwheel-ffb/last_session.ini   (ultima sessione attiva)
+     ~/.config/opensimwheel-ffb/zero_cal.ini       (calibrazione zero manuale)
+     ~/.config/opensimwheel-ffb/profiles/*.ini     (i tuoi profili salvati)
+
+
+[EN] ENGLISH — HOW TO SAVE & MANAGE YOUR SETUP
+--------------------------------------------------------------------------------
+1. AUTOMATIC SESSION AUTOSAVE: Every slider adjustment (Gain, Rotation Range,
+   Damper, Friction, Spring, Auto-Switch) is automatically saved to
+   ~/.config/opensimwheel-ffb/last_session.ini and restored at next launch.
+2. SIMULATOR PROFILES: Type a profile name (e.g., GT3_540, F1_360, Rally_900)
+   in Section 4 and click [ SAVE ]. Click [ LOAD ] to restore it anytime, or
+   [ DEFAULT ] to reset to safe baseline settings.
+3. AUTO-SWITCH GAMES: Keep "Auto-Switch Games" checked to automatically switch
+   profiles and steering angles when launching Formula, GT3, or Rally sims.
+4. MANUAL STEERING ZERO: Align your wheel rim straight by hand and click
+   [ SET MANUAL ZERO ]. Your 0.0° center is applied to the Linux kernel and
+   saved permanently to ~/.config/opensimwheel-ffb/zero_cal.ini.
+
+
+[DE] DEUTSCH — SETUP UND PROFILE SPEICHERN
+--------------------------------------------------------------------------------
+- Alle Einstellungen werden automatisch in ~/.config/opensimwheel-ffb/
+  gespeichert. Eigene Profile (z.B. GT3_540, F1_360, Rally_900) koennen in
+  Abschnitt 4 mit [ SPEICHERN ] gesichert und mit [ LADEN ] abgerufen werden.
+
+
+[ES] ESPANOL — COMO GUARDAR TU SETUP Y PERFILES
+--------------------------------------------------------------------------------
+- Todos los ajustes se guardan automaticamente en ~/.config/opensimwheel-ffb/.
+  En la seccion 4 escribe un nombre (ej. GT3_540, F1_360, Rally_900) y pulsa
+  [ GUARDAR ] para crear tu perfil o [ CARGAR ] para recuperarlo.
+
+
+[FR] FRANCAIS — COMMENT SAUVEGARDER VOTRE SETUP ET VOS PROFILS
+--------------------------------------------------------------------------------
+- Tous les reglages sont sauvegardes automatiquement dans
+  ~/.config/opensimwheel-ffb/. Dans la section 4, entrez un nom (ex. GT3_540,
+  F1_360, Rally_900) et cliquez sur [ SAUVER ] ou [ CHARGER ].
+================================================================================

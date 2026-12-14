@@ -4,6 +4,8 @@
 
 #include "ffb_engine.hpp"
 #include "imgui.h"
+#include <cstdlib>
+#include <filesystem>
 #include <string>
 
 namespace osw_ffb {
@@ -90,6 +92,22 @@ inline void render_quick_setup_guide(const std::string& lang) {
             "- Oscillations a l'arret : reglez Friction a 3-5% et Vibration Moteur en jeu a 0%.\n"
             "- Direction legere sur PXN VD : laissez Damper a 0% et reglez uniquement Force FFB (Gain)."
         ));
+        ImGui::Spacing();
+        if (ImGui::SmallButton(tr_g(
+            "Apri Guida Completa Salvataggio Setup (.txt)",
+            "Open Complete Setup Save Guide (.txt)",
+            "Vollstaendige Setup-Speicheranleitung oeffnen (.txt)",
+            "Abrir Guia Completa de Guardado de Setup (.txt)",
+            "Ouvrir le Guide Complet de Sauvegarde (.txt)"))) {
+            std::error_code ec;
+            const char* home = std::getenv("HOME");
+            std::string p1 = std::string(home ? home : ".") + "/.local/share/OpenSimWheel-FFB/GUIDA_SALVATAGGIO_SETUP.txt";
+            std::string p2 = "GUIDA_SALVATAGGIO_SETUP.txt";
+            std::string chosen = std::filesystem::exists(p1, ec) ? p1 : p2;
+            std::string cmd = "xdg-open \"" + chosen + "\" >/dev/null 2>&1 &";
+            int rc = std::system(cmd.c_str());
+            (void)rc;
+        }
         ImGui::TreePop();
     }
 }

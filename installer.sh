@@ -25,7 +25,8 @@ else
     fi
 fi
 
-[ -f "$SCRIPT_DIR/assets/osw_ffb_icon.svg" ] && cp -f "$SCRIPT_DIR/assets/osw_ffb_icon.svg" "$INSTALL_DIR/osw_ffb_icon.svg" && cp -f "$SCRIPT_DIR/assets/osw_ffb_icon.svg" "$ICON_DIR/opensimwheel-ffb-control.svg"
+[ -f "$SCRIPT_DIR/assets/osw_ffb_icon.svg" ] && [ -f "$SCRIPT_DIR/GUIDA_SALVATAGGIO_SETUP.txt" ] && cp -f "$SCRIPT_DIR/GUIDA_SALVATAGGIO_SETUP.txt" "$INSTALL_DIR/" || true
+cp -f "$SCRIPT_DIR/assets/osw_ffb_icon.svg" "$INSTALL_DIR/osw_ffb_icon.svg" && cp -f "$SCRIPT_DIR/assets/osw_ffb_icon.svg" "$ICON_DIR/opensimwheel-ffb-control.svg"
 [ -f "$SCRIPT_DIR/assets/osw_ffb_icon.svg" ] && cp -f "$SCRIPT_DIR/assets/osw_ffb_icon.svg" "$INSTALL_DIR/osw_ffb_icon.svg"
 
 if [ -d "$SCRIPT_DIR/scripts" ]; then

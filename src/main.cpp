@@ -4,6 +4,7 @@
 #include "hw_presets.hpp"
 #include "ui_theme.hpp"
 #include "update_checker.hpp"
+#include "settings_autosave.hpp"
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -88,7 +89,24 @@ int main(int argc, char** argv) {
     int spring_pct = 0;
     char profile_buf[64] = "GT3_540";
 
-    if (engine.selected_wheel_idx() >= 0) {
+    osw_ffb::SessionSettings saved_sess{};
+    osw_ffb::SimAutoSwitcher auto_switcher{};
+    if (osw_ffb::load_session_settings(saved_sess)) {
+        gain_pct = saved_sess.gain_pct;
+        auto_pct = saved_sess.auto_pct;
+        range_deg = saved_sess.range_deg;
+        damper_pct = saved_sess.damper_pct;
+        friction_pct = saved_sess.friction_pct;
+        spring_pct = saved_sess.spring_pct;
+        auto_switch_sim = saved_sess.auto_switch_sim;
+        std::snprintf(profile_buf, sizeof(profile_buf), "%s", saved_sess.active_profile.c_str());
+        if (engine.selected_wheel_idx() >= 0) {
+            engine.set_rotation_range(range_deg);
+            engine.set_gain(gain_pct);
+            engine.set_autocenter(auto_pct);
+            engine.update_passive_effects(damper_pct, friction_pct, spring_pct);
+        }
+    } else if (engine.selected_wheel_idx() >= 0) {
         range_deg = engine.devices()[engine.selected_wheel_idx()].current_range;
         engine.set_gain(gain_pct);
         engine.set_autocenter(auto_pct);
@@ -114,6 +132,7 @@ int main(int argc, char** argv) {
             std::string sim_now = engine.detect_running_sim();
             engine.set_passive_suspended(!sim_now.empty(), damper_pct, friction_pct, spring_pct);
 
+
             static std::string last_detected_sim = "";
             if (auto_switch_sim) {
                 if (sim_now != last_detected_sim) {
@@ -127,6 +146,12 @@ int main(int argc, char** argv) {
                     }
                 }
             }
+        }
+        static int last_s_hash = -1;
+        int cur_s_hash = gain_pct * 3 + auto_pct * 5 + range_deg * 7 + damper_pct * 11 + friction_pct * 13 + spring_pct * 17 + (auto_switch_sim ? 19 : 0);
+        if (cur_s_hash != last_s_hash) {
+            last_s_hash = cur_s_hash;
+            osw_ffb::save_session_settings({gain_pct, auto_pct, range_deg, damper_pct, friction_pct, spring_pct, auto_switch_sim, profile_buf, true});
         }
         engine.poll_inputs();
 
@@ -146,16 +171,25 @@ int main(int argc, char** argv) {
         ImGui::SameLine();
         updater.render_badge(lang);
         ImGui::TextDisabled("%s", tr("Gestore Direct Drive e Volanti Linux (evdev / PIDFF)", "Linux DD & Wheel Manager (evdev / PIDFF)", "Linux DD- & Lenkrad-Manager (evdev / PIDFF)", "Gestor Direct Drive y Volantes Linux (evdev / PIDFF)", "Gestionnaire Direct Drive & Volants Linux (evdev / PIDFF)"));
-        ImGui::SameLine(win_w - 335.0f);
-        for (const char* lc : {"it","en","de","es","fr"}) {
+        float sc = ImGui::GetIO().FontGlobalScale;
+        float l_btn_w = 36.0f * sc;
+        float l_btn_h = 28.0f * sc;
+        float l_gap = 5.0f * sc;
+        float scan_w = 152.0f * sc;
+        float total_right_w = (l_btn_w * 5.0f) + (l_gap * 4.0f) + (14.0f * sc) + scan_w;
+        ImGui::SameLine();
+        float target_x = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - total_right_w;
+        if (target_x > ImGui::GetCursorPosX() + 10.0f) ImGui::SetCursorPosX(target_x);
+        for (int li = 0; li < 5; ++li) {
+            const char* lc = (li == 0) ? "it" : (li == 1) ? "en" : (li == 2) ? "de" : (li == 3) ? "es" : "fr";
+            if (li > 0) ImGui::SameLine(0.0f, l_gap);
             ImGui::PushStyleColor(ImGuiCol_Button, (lang == lc) ? ImVec4(0.06f, 0.55f, 0.85f, 1.0f) : ImVec4(0.14f, 0.18f, 0.24f, 1.0f));
             char up[4] = { (char)toupper(lc[0]), (char)toupper(lc[1]), 0 };
-            if (ImGui::Button(up, ImVec2(28.0f, 24.0f))) lang = lc;
+            if (ImGui::Button(up, ImVec2(l_btn_w, l_btn_h))) lang = lc;
             ImGui::PopStyleColor();
-            ImGui::SameLine(0.0f, 3.0f);
         }
-        ImGui::SameLine(win_w - 155.0f);
-        if (ImGui::Button(tr("SCANSIONA USB","SCAN USB","USB SCANNEN","ESCANEAR USB","SCANNER USB"), ImVec2(130.0f, 26.0f))) engine.scan_devices();
+        ImGui::SameLine(0.0f, 14.0f * sc);
+        if (ImGui::Button(tr("SCANSIONA USB","SCAN USB","USB SCANNEN","ESCANEAR USB","SCANNER USB"), ImVec2(scan_w, l_btn_h))) engine.scan_devices();
         ImGui::Separator();
         ImGui::Spacing();
 

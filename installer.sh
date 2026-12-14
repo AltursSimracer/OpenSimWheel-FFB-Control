@@ -32,8 +32,8 @@ if [ -d "$SCRIPT_DIR/scripts" ]; then
     NEED_UDEV=0
         [ -f "$SCRIPT_DIR/scripts/$r" ] && [ ! -f "/etc/udev/rules.d/$r" ] && NEED_UDEV=1
     done
-    if [ "$NEED_UDEV" -ne 0 ]; then
-if ! cmp -s "$SCRIPT_DIR/scripts/99-opensimwheel-devices.rules" "/etc/udev/rules.d/99-opensimwheel-devices.rules" 2>/dev/null; then if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v pkexec >/dev/null 2>&1; then; fi
+    if [ "$NEED_UDEV" -ne 0 ] && ! cmp -s "$SCRIPT_DIR/scripts/99-opensimwheel-devices.rules" "/etc/udev/rules.d/99-opensimwheel-devices.rules" 2>/dev/null; then
+        if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v pkexec >/dev/null 2>&1; then
             pkexec bash -c "$CMD" || sudo bash -c "$CMD" || true
         else
             sudo bash -c "$CMD" || true

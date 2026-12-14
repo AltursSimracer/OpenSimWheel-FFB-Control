@@ -8,12 +8,18 @@
 #include <GLFW/glfw3.h>
 
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <string>
 
+static volatile std::sig_atomic_t g_quit_signal = 0;
+static void handle_exit_signal(int) { g_quit_signal = 1; }
+
 int main(int argc, char** argv) {
+    std::signal(SIGINT, handle_exit_signal);
+    std::signal(SIGTERM, handle_exit_signal);
     if (!glfwInit()) return 1;
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
@@ -69,8 +75,8 @@ int main(int argc, char** argv) {
     int gain_pct = 85;
     int auto_pct = 0;
     int range_deg = 900;
-    int damper_pct = 15;
-    int friction_pct = 10;
+    int damper_pct = 0;
+    int friction_pct = 0;
     int spring_pct = 0;
     char profile_buf[64] = "GT3_540";
 
@@ -80,8 +86,11 @@ int main(int argc, char** argv) {
         engine.set_autocenter(auto_pct);
     }
 
-    while (!glfwWindowShouldClose(window)) {
+    while (!glfwWindowShouldClose(window) && !g_quit_signal) {
         glfwPollEvents();
+        if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS) {
+            engine.stop_all_effects();
+        }
         static double last_hp_check = 0.0;
         static size_t last_ev_count = 0;
         double now_t = glfwGetTime();
@@ -93,9 +102,11 @@ int main(int argc, char** argv) {
             if (last_ev_count != 0 && cnt != last_ev_count) engine.scan_devices();
             last_ev_count = cnt;
 
+            std::string sim_now = engine.detect_running_sim();
+            engine.set_passive_suspended(!sim_now.empty(), damper_pct, friction_pct, spring_pct);
+
             static std::string last_detected_sim = "";
             if (auto_switch_sim) {
-                std::string sim_now = engine.detect_running_sim();
                 if (sim_now != last_detected_sim) {
                     last_detected_sim = sim_now;
                     if (engine.load_profile(sim_now, gain_pct, auto_pct, range_deg, damper_pct, friction_pct, spring_pct)) {
@@ -120,7 +131,7 @@ int main(int argc, char** argv) {
 
         ImGui::TextColored(ImVec4(0.0f, 0.90f, 1.0f, 1.0f), "OPENSIMWHEEL FFB CONTROL");
         ImGui::SameLine();
-        ImGui::TextDisabled("Linux DD & Wheel Manager (evdev / PIDFF)");
+        ImGui::TextDisabled("%s", tr("Gestore Direct Drive e Volanti Linux (evdev / PIDFF)", "Linux DD & Wheel Manager (evdev / PIDFF)", "Linux DD- & Lenkrad-Manager (evdev / PIDFF)", "Gestor Direct Drive y Volantes Linux (evdev / PIDFF)", "Gestionnaire Direct Drive & Volants Linux (evdev / PIDFF)"));
         ImGui::SameLine(565.0f);
         for (const char* lc : {"it","en","de","es","fr"}) {
             ImGui::PushStyleColor(ImGuiCol_Button, (lang == lc) ? ImVec4(0.06f, 0.55f, 0.85f, 1.0f) : ImVec4(0.14f, 0.18f, 0.24f, 1.0f));
@@ -137,7 +148,7 @@ int main(int argc, char** argv) {
         const auto& devs = engine.devices();
         int sel = engine.selected_wheel_idx();
         std::string preview = (sel >= 0 && sel < static_cast<int>(devs.size()))
-            ? (devs[sel].name + "  [" + devs[sel].driver + (devs[sel].has_ff ? " - FFB ATTIVO]" : " - INPUT]"))
+            ? (devs[sel].name + "  [" + devs[sel].driver + (devs[sel].has_ff ? tr(" - FFB ATTIVO]", " - FFB ACTIVE]", " - FFB AKTIV]", " - FFB ACTIVO]", " - FFB ACTIF]") : tr(" - INGRESSI]", " - INPUT]", " - EINGABE]", " - ENTRADA]", " - ENTREE]")))
             : tr("Nessuna periferica rilevata","No device detected","Kein Geraet erkannt","Ningun dispositivo detectado","Aucun peripherique detecte");
 
         ImGui::SetNextItemWidth(635.0f);
@@ -159,7 +170,7 @@ int main(int argc, char** argv) {
         ImGui::TextColored(ImVec4(0.25f, 0.75f, 0.98f, 1.0f), tr("1. ANGOLO DI ROTAZIONE & FORZA FFB","1. ROTATION ANGLE & FFB STRENGTH","1. LENKWINKEL & FFB-STAERKE","1. ANGULO DE GIRO Y FUERZA FFB","1. ANGLE DE ROTATION & FORCE FFB"));
         ImGui::Spacing();
 
-        if (ImGui::SliderInt(tr("Angolo (deg)","Angle (deg)","Winkel (deg)","Angulo (deg)","Angle (deg)"), &range_deg, 180, 1440, "%d deg")) engine.set_rotation_range(range_deg);
+        if (ImGui::SliderInt(tr("Angolo (gradi)","Angle (deg)","Winkel (Grad)","Angulo (grados)","Angle (degres)"), &range_deg, 180, 1440, tr("%d gradi","%d deg","%d Grad","%d grados","%d degres"))) engine.set_rotation_range(range_deg);
         const int presets[] = { 270, 360, 540, 720, 900, 1080 };
         for (int p : presets) {
             char b[16];
@@ -171,7 +182,7 @@ int main(int argc, char** argv) {
         ImGui::Spacing();
         if (ImGui::SliderInt(tr("Forza FFB (Gain)","FFB Strength (Gain)","FFB-Staerke (Gain)","Fuerza FFB (Gain)","Force FFB (Gain)"), &gain_pct, 0, 100, "%d%%")) engine.set_gain(gain_pct);
         ImGui::SetNextItemWidth(220.0f);
-        if (ImGui::SliderInt("Autocenter", &auto_pct, 0, 100, "%d%%")) engine.set_autocenter(auto_pct);
+        if (ImGui::SliderInt(tr("Centraggio Auto","Autocenter","Autozentrierung","Autocentrado","Autocentrage"), &auto_pct, 0, 100, "%d%%")) engine.set_autocenter(auto_pct);
         ImGui::SameLine(0.0f, 6.0f);
         static int saved_auto_pct = 35;
         if (auto_pct > 0) saved_auto_pct = auto_pct;
@@ -193,9 +204,9 @@ int main(int argc, char** argv) {
         ImGui::Spacing();
 
         bool eff_changed = false;
-        eff_changed |= ImGui::SliderInt("Damper (Smorz.)", &damper_pct, 0, 100, "%d%%");
-        eff_changed |= ImGui::SliderInt("Friction (Attrito)", &friction_pct, 0, 100, "%d%%");
-        eff_changed |= ImGui::SliderInt("Spring (Molla)", &spring_pct, 0, 100, "%d%%");
+        eff_changed |= ImGui::SliderInt(tr("Smorzamento (Damper)","Damper (Damping)","Daempfung (Damper)","Amortiguacion (Damper)","Amortissement (Damper)"), &damper_pct, 0, 100, "%d%%");
+        eff_changed |= ImGui::SliderInt(tr("Attrito (Friction)","Friction","Reibung (Friction)","Friccion (Friction)","Friction"), &friction_pct, 0, 100, "%d%%");
+        eff_changed |= ImGui::SliderInt(tr("Molla (Spring)","Spring","Feder (Spring)","Muelle (Spring)","Ressort (Spring)"), &spring_pct, 0, 100, "%d%%");
         if (eff_changed) engine.update_passive_effects(damper_pct, friction_pct, spring_pct);
 
         ImGui::Spacing();
@@ -258,14 +269,14 @@ int main(int argc, char** argv) {
         ImGui::Dummy(ImVec2(370.0f, 124.0f));
 
         char deg_str[64];
-        std::snprintf(deg_str, sizeof(deg_str), "Sterzo: %+.1f deg  (%.0f%%)", deg_now, st_in.steer_norm * 100.0f);
+        std::snprintf(deg_str, sizeof(deg_str), tr("Sterzo: %+.1f gradi  (%.0f%%)", "Steering: %+.1f deg  (%.0f%%)", "Lenkung: %+.1f Grad  (%.0f%%)", "Direccion: %+.1f grados  (%.0f%%)", "Direction: %+.1f degres  (%.0f%%)"), deg_now, st_in.steer_norm * 100.0f);
         ImGui::Text("%s", deg_str);
         ImGui::Spacing();
 
         char b_cl[48], b_br[48], b_th[48];
-        std::snprintf(b_cl, sizeof(b_cl), "%s  %.0f%% (RAW %.0f%%)", tr("FRIZIONE","CLUTCH","KUPPLUNG","EMBRAGUE","EMBRAYAGE"), st_in.clutch_cal * 100.0f, st_in.clutch_norm * 100.0f);
-        std::snprintf(b_br, sizeof(b_br), "%s  %.0f%% (RAW %.0f%%)", tr("FRENO","BRAKE","BREMSE","FRENO","FREIN"), st_in.brake_cal * 100.0f, st_in.brake_norm * 100.0f);
-        std::snprintf(b_th, sizeof(b_th), "%s  %.0f%% (RAW %.0f%%)", tr("ACCELERATORE","THROTTLE","GAS","ACELERADOR","ACCELERATEUR"), st_in.throttle_cal * 100.0f, st_in.throttle_norm * 100.0f);
+        std::snprintf(b_cl, sizeof(b_cl), tr("%s  %.0f%% (GREZZO %.0f%%)", "%s  %.0f%% (RAW %.0f%%)", "%s  %.0f%% (ROH %.0f%%)", "%s  %.0f%% (BRUTO %.0f%%)", "%s  %.0f%% (BRUT %.0f%%)"), tr("FRIZIONE","CLUTCH","KUPPLUNG","EMBRAGUE","EMBRAYAGE"), st_in.clutch_cal * 100.0f, st_in.clutch_norm * 100.0f);
+        std::snprintf(b_br, sizeof(b_br), tr("%s  %.0f%% (GREZZO %.0f%%)", "%s  %.0f%% (RAW %.0f%%)", "%s  %.0f%% (ROH %.0f%%)", "%s  %.0f%% (BRUTO %.0f%%)", "%s  %.0f%% (BRUT %.0f%%)"), tr("FRENO","BRAKE","BREMSE","FRENO","FREIN"), st_in.brake_cal * 100.0f, st_in.brake_norm * 100.0f);
+        std::snprintf(b_th, sizeof(b_th), tr("%s  %.0f%% (GREZZO %.0f%%)", "%s  %.0f%% (RAW %.0f%%)", "%s  %.0f%% (ROH %.0f%%)", "%s  %.0f%% (BRUTO %.0f%%)", "%s  %.0f%% (BRUT %.0f%%)"), tr("ACCELERATORE","THROTTLE","GAS","ACELERADOR","ACCELERATEUR"), st_in.throttle_cal * 100.0f, st_in.throttle_norm * 100.0f);
 
         ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.15f, 0.55f, 0.95f, 1.0f));
         ImGui::ProgressBar(st_in.clutch_cal, ImVec2(-1, 17.0f), b_cl);
@@ -284,7 +295,7 @@ int main(int argc, char** argv) {
             if (ImGui::Checkbox(tr("Pedali Virtuali uinput (Applica curve in gioco)", "Virtual uinput Pedals (Apply curves in-game)", "Virtuelle uinput-Pedale (Im Spiel aktiv)", "Pedales Virtuales uinput (En juego)", "Pedales Virtuelles uinput (En jeu)"), &vped_on)) {
                 engine.set_virtual_pedals_enabled(vped_on);
             }
-            const char* pnames[3] = { "Friz.", "Freno", "Gas" };
+            const char* pnames[3] = { tr("Friz.","Clutch","Kuppl.","Embr.","Embr."), tr("Freno","Brake","Bremse","Freno","Frein"), tr("Gas","Gas","Gas","Gas","Gaz") };
             for (int pi = 0; pi < 3; ++pi) {
                 ImGui::PushID(pi);
                 ImGui::Text("%-5s", pnames[pi]);
@@ -307,7 +318,7 @@ int main(int argc, char** argv) {
         if (ImGui::TreeNode(tr("Diagnostica Kernel PIDFF & Avvio Automatico", "Kernel PIDFF Diagnostics & Autostart", "Kernel-PIDFF-Diagnose & Autostart", "Diagnostico Kernel PIDFF y Autoinicio", "Diagnostic Kernel PIDFF & Demarrage Auto"))) {
             bool pidff_ok = engine.is_pidff_module_loaded();
             ImGui::TextColored(pidff_ok ? ImVec4(0.15f, 0.85f, 0.45f, 1.0f) : ImVec4(0.95f, 0.55f, 0.15f, 1.0f),
-                "Modulo Kernel PIDFF: %s | Polling: %.0f Hz", pidff_ok ? "ATTIVO (hid-universal-pidff)" : "STANDARD / NON RILEVATO", ImGui::GetIO().Framerate);
+                tr("Modulo Kernel PIDFF: %s | Frequenza: %.0f Hz", "Kernel PIDFF Module: %s | Polling: %.0f Hz", "Kernel-PIDFF-Modul: %s | Abfrage: %.0f Hz", "Modulo Kernel PIDFF: %s | Frecuencia: %.0f Hz", "Module Kernel PIDFF: %s | Frequence: %.0f Hz"), pidff_ok ? tr("ATTIVO (hid-universal-pidff)", "ACTIVE (hid-universal-pidff)", "AKTIV (hid-universal-pidff)", "ACTIVO (hid-universal-pidff)", "ACTIF (hid-universal-pidff)") : tr("STANDARD / NON RILEVATO", "STANDARD / NOT DETECTED", "STANDARD / NICHT ERKANNT", "ESTANDAR / NO DETECTADO", "STANDARD / NON DETECTE"), ImGui::GetIO().Framerate);
 
             std::filesystem::path autostart_file = std::filesystem::path(std::getenv("HOME") ? std::getenv("HOME") : ".") / ".config/autostart/opensimwheel-ffb-control.desktop";
             bool auto_boot = std::filesystem::exists(autostart_file);
@@ -338,7 +349,7 @@ int main(int argc, char** argv) {
         int last_b = st_in.last_button_num;
         const char* active_lbl = (last_b >= 1 && last_b <= 96 && !engine.button_labels[last_b - 1].empty())
             ? engine.button_labels[last_b - 1].c_str() : "-";
-        ImGui::Text("Attivi: %d | Ultimo: #%d [%s] | Enc: %+d", st_in.active_button_count, last_b, active_lbl, st_in.rel_wheel_delta);
+        ImGui::Text(tr("Attivi: %d | Ultimo: #%d [%s] | Enc: %+d", "Active: %d | Last: #%d [%s] | Enc: %+d", "Aktiv: %d | Letzte: #%d [%s] | Enc: %+d", "Activos: %d | Ultimo: #%d [%s] | Enc: %+d", "Actifs: %d | Dernier: #%d [%s] | Enc: %+d"), st_in.active_button_count, last_b, active_lbl, st_in.rel_wheel_delta);
         for (int b = 0; b < 96; ++b) {
             if (b % 16 != 0) ImGui::SameLine(0.0f, 3.0f);
             bool on = st_in.buttons[b];
@@ -351,7 +362,7 @@ int main(int argc, char** argv) {
             ImGui::Button(bl, ImVec2(19.5f, 16.0f));
             if (ImGui::IsItemHovered()) {
                 if (has_lbl) ImGui::SetTooltip("BTN #%d: %s", b + 1, engine.button_labels[b].c_str());
-                else ImGui::SetTooltip("BTN #%d (nessuna etichetta)", b + 1);
+                else ImGui::SetTooltip(tr("Tasto #%d (nessuna etichetta)", "BTN #%d (no label)", "Taste #%d (kein Label)", "Boton #%d (sin etiqueta)", "Bouton #%d (aucun libelle)"), b + 1);
             }
             ImGui::PopStyleVar();
             ImGui::PopStyleColor();
@@ -363,16 +374,16 @@ int main(int argc, char** argv) {
             std::snprintf(btn_lbl_buf, sizeof(btn_lbl_buf), "%s", engine.button_labels[last_b - 1].c_str());
         }
         ImGui::SetNextItemWidth(250.0f);
-        ImGui::InputTextWithHint("##BtnLbl", "Nome tasto/manettino (es. TC+, Pit)...", btn_lbl_buf, sizeof(btn_lbl_buf));
+        ImGui::InputTextWithHint("##BtnLbl", tr("Nome tasto/manettino (es. TC+, Pit)...", "Button/switch name (e.g. TC+, Pit)...", "Tasten-/Schaltername (z.B. TC+, Pit)...", "Nombre boton/selector (ej. TC+, Pit)...", "Nom bouton/selecteur (ex. TC+, Pit)..."), btn_lbl_buf, sizeof(btn_lbl_buf));
         ImGui::SameLine();
-        if (ImGui::Button("ASSEGNA", ImVec2(105.0f, 22.0f)) && last_b >= 1 && last_b <= 96) {
+        if (ImGui::Button(tr("ASSEGNA", "ASSIGN", "ZUWEISEN", "ASIGNAR", "ASSIGNER"), ImVec2(105.0f, 22.0f)) && last_b >= 1 && last_b <= 96) {
             engine.button_labels[last_b - 1] = btn_lbl_buf;
             engine.save_button_labels();
         }
         ImGui::EndChild();
 
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.95f, 0.82f, 0.30f, 1.0f), "Stato: %s", engine.last_status().c_str());
+        ImGui::TextColored(ImVec4(0.95f, 0.82f, 0.30f, 1.0f), "%s: %s", tr("Stato", "Status", "Status", "Estado", "Etat"), engine.last_status().c_str());
 
         ImGui::End();
         ImGui::Render();

@@ -144,7 +144,7 @@ void FfbEngine::scan_devices() {
         std::snprintf(hex_p, sizeof(hex_p), "%04X", id.product);
         bool already_listed = false;
         for (const auto& d : devices_) {
-            if (d.name == clean_name && d.vid == std::string(hex_v) && d.pid == std::string(hex_p)) {
+            if (d.name == clean_name && d.vid == std::string(hex_v) && d.pid == std::string(hex_p) && d.has_ff == has_ff) {
                 already_listed = true;
                 break;
             }
@@ -262,60 +262,76 @@ void FfbEngine::poll_inputs() {
 
     if (centering_active_ && selected_wheel_fd_ >= 0) {
         centering_ticks_++;
-        float err = state_.steer_norm; // <0 sinistra, >0 destra
+        float err = state_.steer_norm;
         static float cal_p0 = 0.0f;
-        static int dir_for_positive_err = 0; // 0 = calibrazione, 1 = 0xC000 per err>0, -1 = 0x4000 per err>0
+        static int dir_for_positive_err = 0;
         static int last_applied_dir = -1;
+        static int oppose_ticks = 0;
 
         if (centering_ticks_ == 1) {
             cal_p0 = err;
+            centering_prev_err_ = err;
             dir_for_positive_err = 0;
             last_applied_dir = -1;
-            // Impulso di misura dolce (6.5%) a damper spento per misurare subito il verso reale
-            struct ff_effect probe{};
-            probe.type = FF_CONSTANT;
-            probe.id = -1;
-            probe.direction = 0x4000;
-            probe.replay.length = 260;
-            probe.u.constant.level = 2200;
-            if (ioctl(selected_wheel_fd_, EVIOCSFF, &probe) == 0) {
-                eff_test_id_ = probe.id;
-                struct input_event play{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };
-                (void)write(selected_wheel_fd_, &play, sizeof(play));
-            }
-        } else if (dir_for_positive_err == 0 && centering_ticks_ >= 10) {
+            oppose_ticks = 0;
+        }
+
+        // Fase 1: rampa dolce finche il rotore non si sposta davvero di ~2 gradi (evita falsi trigger da rumore ADC)
+        if (dir_for_positive_err == 0) {
             float delta = err - cal_p0;
-            if (std::fabs(delta) >= 0.0004f || centering_ticks_ >= 18) {
-                if (std::fabs(delta) < 0.0004f) {
-                    centering_active_ = false;
-                    erase_effect(eff_test_id_);
-                    last_status_ = "Centraggio annullato (volante bloccato manualmente).";
-                    return;
-                }
+            if (std::fabs(delta) >= 0.0045f) {
                 dir_for_positive_err = (delta > 0.0f) ? 1 : -1;
                 erase_effect(eff_test_id_);
                 last_applied_dir = -1;
-                // Attiva ora lo smorzamento dolce (70%) per accompagnare il ritorno senza rimbalzi
-                struct ff_effect dmp{};
-                dmp.type = FF_DAMPER;
-                dmp.id = -1;
-                dmp.direction = 0x4000;
-                dmp.replay.length = 3500;
-                dmp.u.condition[0] = { 0x7FFF, 0x7FFF, 23000, 23000, 0, 0 };
-                if (ioctl(selected_wheel_fd_, EVIOCSFF, &dmp) == 0) {
-                    eff_center_damper_id_ = dmp.id;
-                    struct input_event p{ {}, EV_FF, static_cast<uint16_t>(eff_center_damper_id_), 1 };
-                    (void)write(selected_wheel_fd_, &p, sizeof(p));
-                }
-            }
-        } else if (dir_for_positive_err != 0) {
-            if (std::fabs(err) <= 0.0030f || centering_ticks_ > 240) {
+                centering_prev_err_ = err;
+                centering_ticks_ = 20;
+            } else if (centering_ticks_ >= 45) {
                 centering_active_ = false;
                 erase_effect(eff_test_id_);
-                erase_effect(eff_center_damper_id_);
-                last_status_ = (std::fabs(err) <= 0.0030f) ? "Volante centrato a 0.0 deg!" : "Centraggio completato.";
-            } else if (centering_ticks_ % 3 == 0) {
-                bool want_dir_0xC000 = (err > 0.0f) ? (dir_for_positive_err == 1) : (dir_for_positive_err == -1);
+                last_status_ = "SICUREZZA: Centraggio annullato (volante trattenuto).";
+                return;
+            } else if (centering_ticks_ % 2 == 0) {
+                struct ff_effect probe{};
+                probe.type = FF_CONSTANT;
+                probe.id = static_cast<int16_t>(eff_test_id_);
+                probe.direction = 0x4000;
+                probe.replay.length = 220;
+                probe.u.constant.level = static_cast<int16_t>(std::clamp(300 + centering_ticks_ * 65, 300, 2400));
+                if (ioctl(selected_wheel_fd_, EVIOCSFF, &probe) == 0) {
+                    eff_test_id_ = probe.id;
+                    struct input_event play{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };
+                    (void)write(selected_wheel_fd_, &play, sizeof(play));
+                }
+            }
+        } else {
+            // Fase 2: controllore PD morbido con coppia minima anti-stallo per arrivare a 0.0 deg esatti
+            float vel = err - centering_prev_err_;
+            centering_prev_err_ = err;
+
+            if ((err > 0.03f && vel > 0.0040f) || (err < -0.03f && vel < -0.0040f)) {
+                oppose_ticks++;
+                if (oppose_ticks >= 5) {
+                    centering_active_ = false;
+                    erase_effect(eff_test_id_);
+                    last_status_ = "SICUREZZA: Centraggio interrotto (intervento manuale rilevato).";
+                    return;
+                }
+            } else {
+                oppose_ticks = 0;
+            }
+
+            if (std::fabs(err) <= 0.0022f && std::fabs(vel) <= 0.0012f) {
+                centering_active_ = false;
+                erase_effect(eff_test_id_);
+                last_status_ = "Volante centrato a 0.0 deg!";
+            } else if (centering_ticks_ > 360) {
+                centering_active_ = false;
+                erase_effect(eff_test_id_);
+                last_status_ = "Centraggio completato (timeout sicurezza).";
+            } else if (centering_ticks_ % 2 == 0) {
+                float kd = (std::fabs(err) < 0.08f) ? 22.0f : 14.0f;
+                float pd_out = (err * 1.15f) + (vel * kd);
+                bool want_dir_0xC000 = (pd_out > 0.0f) ? (dir_for_positive_err == 1) : (dir_for_positive_err == -1);
                 uint16_t target_dir = want_dir_0xC000 ? 0xC000 : 0x4000;
                 if (static_cast<int>(target_dir) != last_applied_dir) {
                     erase_effect(eff_test_id_);
@@ -326,9 +342,14 @@ void FfbEngine::poll_inputs() {
                 eff.id = static_cast<int16_t>(eff_test_id_);
                 eff.direction = target_dir;
                 eff.replay.length = 250;
-                float ramp = std::clamp(static_cast<float>(centering_ticks_ - 10) / 36.0f, 0.20f, 1.0f);
-                float base_mag = std::clamp(std::fabs(err) * 4400.0f + 1100.0f, 1100.0f, 2600.0f);
-                eff.u.constant.level = static_cast<int16_t>(base_mag * ramp);
+
+                float t = std::clamp(static_cast<float>(centering_ticks_ - 20) / 55.0f, 0.0f, 1.0f);
+                float smooth_ramp = t * t * (3.0f - 2.0f * t);
+                // Coppia proporzionale + soglia anti-stallo (980) per vincere i magneti del motore fino a 0.0 deg
+                float raw_mag = std::fabs(pd_out) * 4200.0f + 980.0f;
+                float safe_mag = std::clamp(raw_mag * smooth_ramp, 0.0f, 4000.0f);
+
+                eff.u.constant.level = static_cast<int16_t>(safe_mag);
                 if (ioctl(selected_wheel_fd_, EVIOCSFF, &eff) == 0) {
                     eff_test_id_ = eff.id;
                     struct input_event play{ {}, EV_FF, static_cast<uint16_t>(eff_test_id_), 1 };
@@ -421,7 +442,6 @@ bool FfbEngine::run_test_effect(int test_type) {
     eff.replay.length = 2200;
 
     if (test_type == 1) {
-        erase_effect(eff_center_damper_id_);
         erase_effect(eff_test_id_);
         centering_active_ = true;
         centering_ticks_ = 0;
@@ -431,12 +451,12 @@ bool FfbEngine::run_test_effect(int test_type) {
         eff.type = FF_PERIODIC;
         eff.u.periodic.waveform = FF_SINE;
         eff.u.periodic.period = 40;
-        eff.u.periodic.magnitude = 16000;
+        eff.u.periodic.magnitude = 11500;
         last_status_ = "Test: Vibrazione cordolo 25Hz (2.2s)";
     } else {
         eff.type = FF_CONSTANT;
-        eff.u.constant.level = 14000;
-        eff.replay.length = 600;
+        eff.u.constant.level = 10500;
+        eff.replay.length = 450;
         last_status_ = "Test: Coppia laterale (0.6s)";
     }
 
@@ -450,9 +470,21 @@ bool FfbEngine::run_test_effect(int test_type) {
     return false;
 }
 
+void FfbEngine::set_passive_suspended(bool suspend, int damper_pct, int friction_pct, int spring_pct) {
+    if (suspend == passive_suspended_) return;
+    passive_suspended_ = suspend;
+    if (suspend) {
+        erase_effect(eff_damper_id_);
+        erase_effect(eff_friction_id_);
+        erase_effect(eff_spring_id_);
+        last_status_ = "Simulatore attivo: filtri desktop sospesi per piena coppia PID";
+    } else {
+        update_passive_effects(damper_pct, friction_pct, spring_pct);
+    }
+}
+
 void FfbEngine::stop_all_effects() {
     centering_active_ = false;
-    erase_effect(eff_center_damper_id_);
     erase_effect(eff_test_id_);
     erase_effect(eff_damper_id_);
     erase_effect(eff_friction_id_);

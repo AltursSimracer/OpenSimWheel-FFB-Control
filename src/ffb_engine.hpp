@@ -74,6 +74,7 @@ public:
     bool load_profile(const std::string& profile_name, int& gain, int& autocenter, int& range, int& damper, int& friction, int& spring);
     std::vector<std::string> list_profiles() const;
     std::string detect_running_sim() const;
+    void set_passive_suspended(bool suspend, int damper_pct, int friction_pct, int spring_pct);
     void create_default_profiles();
 
     std::array<PedalCurve, 3> pedal_curves{};
@@ -107,8 +108,9 @@ private:
     int eff_friction_id_ = -1;
     int eff_spring_id_ = -1;
     int eff_test_id_ = -1;
-    int eff_center_damper_id_ = -1;
+    float centering_prev_err_ = 0.0f;
     bool centering_active_ = false;
+    bool passive_suspended_ = false;
     int centering_ticks_ = 0;
 
     std::string last_status_ = "Pronto";

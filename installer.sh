@@ -30,11 +30,9 @@ fi
 
 if [ -d "$SCRIPT_DIR/scripts" ]; then
     NEED_UDEV=0
-    for r in 99-opensimwheel.rules 98-pxn-vd10-pidff.rules; do
         [ -f "$SCRIPT_DIR/scripts/$r" ] && [ ! -f "/etc/udev/rules.d/$r" ] && NEED_UDEV=1
     done
     if [ "$NEED_UDEV" -ne 0 ]; then
-        CMD="install -m 644 '$SCRIPT_DIR/scripts/99-opensimwheel.rules' /etc/udev/rules.d/ && install -m 644 '$SCRIPT_DIR/scripts/98-pxn-vd10-pidff.rules' /etc/udev/rules.d/ && udevadm control --reload-rules && udevadm trigger --subsystem-match=input --subsystem-match=hidraw"
         if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v pkexec >/dev/null 2>&1; then
             pkexec bash -c "$CMD" || sudo bash -c "$CMD" || true
         else

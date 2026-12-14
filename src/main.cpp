@@ -3,6 +3,7 @@
 #include "ffb_engine.hpp"
 #include "hw_presets.hpp"
 #include "ui_theme.hpp"
+#include "update_checker.hpp"
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -59,6 +60,8 @@ int main(int argc, char** argv) {
     ImGui_ImplOpenGL3_Init("#version 130");
 
     osw_ffb::FfbEngine engine;
+    osw_ffb::UpdateChecker updater("v1.2.1");
+    updater.start_async_check();
 
     std::string lang = "en";
     if (const char* env_l = std::getenv("LANG")) {
@@ -141,6 +144,7 @@ int main(int argc, char** argv) {
 
         ImGui::TextColored(ImVec4(0.0f, 0.90f, 1.0f, 1.0f), "OPENSIMWHEEL FFB CONTROL");
         ImGui::SameLine();
+        updater.render_badge(lang);
         ImGui::TextDisabled("%s", tr("Gestore Direct Drive e Volanti Linux (evdev / PIDFF)", "Linux DD & Wheel Manager (evdev / PIDFF)", "Linux DD- & Lenkrad-Manager (evdev / PIDFF)", "Gestor Direct Drive y Volantes Linux (evdev / PIDFF)", "Gestionnaire Direct Drive & Volants Linux (evdev / PIDFF)"));
         ImGui::SameLine(win_w - 335.0f);
         for (const char* lc : {"it","en","de","es","fr"}) {

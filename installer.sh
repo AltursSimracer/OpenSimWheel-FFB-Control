@@ -25,8 +25,8 @@ else
     fi
 fi
 
-[ -f "$SCRIPT_DIR/assets/osw_ffb_icon.svg" ] && cp -f "$SCRIPT_DIR/assets/osw_ffb_icon.svg" "$INSTALL_DIR/osw_ffb_icon.svg" && cp -f "$SCRIPT_DIR/assets/osw_ffb_icon.svg" "$ICON_DIR/opensimwheel-ffb-control.svg"
-[ -f "$SCRIPT_DIR/assets/osw_ffb_icon.png" ] && cp -f "$SCRIPT_DIR/assets/osw_ffb_icon.png" "$INSTALL_DIR/osw_ffb_icon.png"
+[ -f "$SCRIPT_DIR/assets/dash_studio_icon.png" ] && cp -f "$SCRIPT_DIR/assets/dash_studio_icon.png" "$INSTALL_DIR/dash_studio_icon.png" && cp -f "$SCRIPT_DIR/assets/dash_studio_icon.png" "$ICON_DIR/opensimwheel-ffb-control.svg"
+[ -f "$SCRIPT_DIR/assets/dash_studio_icon.png" ] && cp -f "$SCRIPT_DIR/assets/dash_studio_icon.png" "$INSTALL_DIR/dash_studio_icon.png"
 
 if [ -d "$SCRIPT_DIR/scripts" ]; then
     NEED_UDEV=0
@@ -46,7 +46,7 @@ Type=Application
 Name=OpenSimWheel FFB Control
 Comment=Linux Direct Drive & Steering Wheel Force Feedback Manager
 Exec=$INSTALL_DIR/osw_ffb_control
-Icon=$INSTALL_DIR/osw_ffb_icon.svg
+Icon=$INSTALL_DIR/dash_studio_icon.png
 Terminal=false
 Categories=Game;Utility;"
 

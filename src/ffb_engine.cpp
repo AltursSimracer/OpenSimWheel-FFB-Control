@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <linux/input.h>
+#include <linux/uinput.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 
@@ -50,7 +51,8 @@ std::string find_sysfs_range(const fs::path& event_sysfs) {
 } // namespace
 
 FfbEngine::FfbEngine() { load_button_labels(); scan_devices(); }
-FfbEngine::~FfbEngine() { stop_all_effects(); close_fds(); }
+FfbEngine::~FfbEngine() {
+    set_virtual_pedals_enabled(false); stop_all_effects(); close_fds(); }
 
 void FfbEngine::close_fds() {
     for (int fd : fds_) if (fd >= 0) close(fd);
@@ -541,15 +543,104 @@ void FfbEngine::create_default_profiles() {
 
 void FfbEngine::apply_pedal_calibration() {
     auto eval_curve = [](float raw, const PedalCurve& c) -> float {
+        float v = c.invert ? (1.0f - raw) : raw;
         float lo = std::clamp(c.dz_min_pct / 100.0f, 0.0f, 0.45f);
         float hi = std::clamp(c.dz_max_pct / 100.0f, lo + 0.10f, 1.0f);
-        float norm = std::clamp((raw - lo) / (hi - lo), 0.0f, 1.0f);
+        float norm = std::clamp((v - lo) / (hi - lo), 0.0f, 1.0f);
         float g = std::clamp(c.gamma, 0.40f, 3.00f);
         return std::pow(norm, g);
     };
     state_.clutch_cal   = eval_curve(state_.clutch_norm, pedal_curves[0]);
     state_.brake_cal    = eval_curve(state_.brake_norm, pedal_curves[1]);
     state_.throttle_cal = eval_curve(state_.throttle_norm, pedal_curves[2]);
+    emit_virtual_pedals();
+}
+
+bool FfbEngine::set_virtual_pedals_enabled(bool enable) {
+    if (!enable) {
+        if (uinput_fd_ >= 0) {
+            ::ioctl(uinput_fd_, UI_DEV_DESTROY);
+            ::close(uinput_fd_);
+            uinput_fd_ = -1;
+            last_status_ = "Pedali Virtuali uinput disattivati.";
+        }
+        return true;
+    }
+    if (uinput_fd_ >= 0) return true;
+
+    int fd = ::open("/dev/uinput", O_WRONLY | O_NONBLOCK);
+    if (fd < 0) {
+        last_status_ = "Errore apertura /dev/uinput (esegui install.sh udev-rules).";
+        return false;
+    }
+
+    ::ioctl(fd, UI_SET_EVBIT, EV_ABS);
+    ::ioctl(fd, UI_SET_EVBIT, EV_KEY);
+    ::ioctl(fd, UI_SET_KEYBIT, BTN_TRIGGER);
+
+    for (int code : {ABS_Z, ABS_RZ, ABS_Y}) {
+        ::ioctl(fd, UI_SET_ABSBIT, code);
+        uinput_abs_setup abs_setup{};
+        abs_setup.code = static_cast<uint16_t>(code);
+        abs_setup.absinfo.minimum = 0;
+        abs_setup.absinfo.maximum = 65535;
+        ::ioctl(fd, UI_ABS_SETUP, &abs_setup);
+    }
+
+    uinput_setup usetup{};
+    usetup.id.bustype = BUS_USB;
+    usetup.id.vendor  = 0x1209;
+    usetup.id.product = 0x0501;
+    std::snprintf(usetup.name, UINPUT_MAX_NAME_SIZE, "OSW Virtual Calibrated Pedals");
+
+    if (::ioctl(fd, UI_DEV_SETUP, &usetup) < 0 || ::ioctl(fd, UI_DEV_CREATE) < 0) {
+        ::close(fd);
+        last_status_ = "Errore creazione dispositivo virtuale uinput.";
+        return false;
+    }
+
+    uinput_fd_ = fd;
+    last_status_ = "Pedali Virtuali uinput attivi: 'OSW Virtual Calibrated Pedals'!";
+    return true;
+}
+
+void FfbEngine::emit_virtual_pedals() {
+    if (uinput_fd_ < 0) return;
+    struct input_event ev[4]{};
+    ev[0] = { {}, EV_ABS, ABS_Z,  static_cast<int32_t>(std::lround(state_.clutch_cal   * 65535.0f)) };
+    ev[1] = { {}, EV_ABS, ABS_RZ, static_cast<int32_t>(std::lround(state_.brake_cal    * 65535.0f)) };
+    ev[2] = { {}, EV_ABS, ABS_Y,  static_cast<int32_t>(std::lround(state_.throttle_cal * 65535.0f)) };
+    ev[3] = { {}, EV_SYN, SYN_REPORT, 0 };
+    ssize_t wr = ::write(uinput_fd_, ev, sizeof(ev));
+    (void)wr;
+}
+
+bool FfbEngine::is_pidff_module_loaded() const {
+    std::ifstream f("/proc/modules");
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line.find("pidff") != std::string::npos) return true;
+    }
+    return false;
+}
+
+std::string FfbEngine::build_diagnostic_report(int gain, int autocenter, int range, int damper, int friction, int spring) const {
+    std::string rep = "=== OpenSimWheel FFB Control v1.1.0 Diagnostic Report ===
+";
+    rep += std::string("Kernel PIDFF Module: ") + (is_pidff_module_loaded() ? "LOADED
+" : "NOT DETECTED
+");
+    rep += std::string("Virtual uinput Pedals: ") + (uinput_fd_ >= 0 ? "ACTIVE
+" : "OFF
+");
+    rep += "Settings: Gain=" + std::to_string(gain) + "% Auto=" + std::to_string(autocenter) + "% Range=" + std::to_string(range) + "
+";
+    for (size_t i = 0; i < devices_.size(); ++i) {
+        const auto& d = devices_[i];
+        rep += "  [" + std::to_string(i) + "] " + d.name + " (" + d.vid + ":" + d.pid + ") [" + d.event_path + "]
+";
+    }
+    return rep;
 }
 
 

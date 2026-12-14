@@ -1,4 +1,4 @@
-# OpenSimWheel FFB Control v1.0.0
+# OpenSimWheel FFB Control v1.1.0
 
 <p align="center">
   <img src="assets/osw_ffb_icon.svg" width="128" alt="OpenSimWheel FFB Control Logo"/>

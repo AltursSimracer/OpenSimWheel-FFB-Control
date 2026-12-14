@@ -13,13 +13,18 @@
 #include <filesystem>
 #include <string>
 
-int main() {
+int main(int argc, char** argv) {
     if (!glfwInit()) return 1;
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
 
-    GLFWwindow* window = glfwCreateWindow(880, 620, "OpenSimWheel FFB Control v1.0.0 — Linux Direct Drive & Wheel Manager", nullptr, nullptr);
+    bool start_minimized = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--minimized") start_minimized = true;
+    }
+    if (start_minimized) glfwWindowHint(GLFW_ICONIFIED, GLFW_TRUE);
+    GLFWwindow* window = glfwCreateWindow(880, 640, "OpenSimWheel FFB Control v1.1.0 — Linux Direct Drive & Wheel Manager", nullptr, nullptr);
     if (!window) { glfwTerminate(); return 1; }
     glfwMakeContextCurrent(window);
     glfwSwapInterval(1);
@@ -274,21 +279,55 @@ int main() {
         ImGui::ProgressBar(st_in.throttle_cal, ImVec2(-1, 17.0f), b_th);
         ImGui::PopStyleColor();
 
-        if (ImGui::TreeNode(tr("Curva & Zone Morte Pedali (DZ / Gamma)", "Pedal Deadzones & Gamma Curves", "Pedal-Totzonen & Gamma", "Zonas Muertas y Gamma Pedales", "Zones Mortes & Gamma Pedales"))) {
-            const char* pnames[3] = { "Frizione", "Freno", "Gas" };
+        if (ImGui::TreeNode(tr("Curva, Zone Morte & Pedali Virtuali uinput", "Pedal Curves, Deadzones & Virtual uinput", "Pedal-Kurven & Virtuelle uinput-Pedale", "Curvas, Zonas Muertas y Pedales uinput", "Courbes & Pedales Virtuelles uinput"))) {
+            bool vped_on = engine.virtual_pedals_enabled();
+            if (ImGui::Checkbox(tr("Pedali Virtuali uinput (Applica curve in gioco)", "Virtual uinput Pedals (Apply curves in-game)", "Virtuelle uinput-Pedale (Im Spiel aktiv)", "Pedales Virtuales uinput (En juego)", "Pedales Virtuelles uinput (En jeu)"), &vped_on)) {
+                engine.set_virtual_pedals_enabled(vped_on);
+            }
+            const char* pnames[3] = { "Friz.", "Freno", "Gas" };
             for (int pi = 0; pi < 3; ++pi) {
                 ImGui::PushID(pi);
-                ImGui::Text("%-8s", pnames[pi]);
+                ImGui::Text("%-5s", pnames[pi]);
                 ImGui::SameLine();
-                ImGui::SetNextItemWidth(72.0f);
+                ImGui::SetNextItemWidth(58.0f);
                 ImGui::SliderInt("Min", &engine.pedal_curves[pi].dz_min_pct, 0, 25, "%d%%");
                 ImGui::SameLine();
-                ImGui::SetNextItemWidth(72.0f);
+                ImGui::SetNextItemWidth(58.0f);
                 ImGui::SliderInt("Max", &engine.pedal_curves[pi].dz_max_pct, 75, 100, "%d%%");
                 ImGui::SameLine();
-                ImGui::SetNextItemWidth(78.0f);
+                ImGui::SetNextItemWidth(62.0f);
                 ImGui::SliderFloat("Gam", &engine.pedal_curves[pi].gamma, 0.50f, 2.50f, "%.2f");
+                ImGui::SameLine();
+                ImGui::Checkbox("Inv", &engine.pedal_curves[pi].invert);
                 ImGui::PopID();
+            }
+            ImGui::TreePop();
+        }
+
+        if (ImGui::TreeNode(tr("Diagnostica Kernel PIDFF & Avvio Automatico", "Kernel PIDFF Diagnostics & Autostart", "Kernel-PIDFF-Diagnose & Autostart", "Diagnostico Kernel PIDFF y Autoinicio", "Diagnostic Kernel PIDFF & Demarrage Auto"))) {
+            bool pidff_ok = engine.is_pidff_module_loaded();
+            ImGui::TextColored(pidff_ok ? ImVec4(0.15f, 0.85f, 0.45f, 1.0f) : ImVec4(0.95f, 0.55f, 0.15f, 1.0f),
+                "Modulo Kernel PIDFF: %s | Polling: %.0f Hz", pidff_ok ? "ATTIVO (hid-universal-pidff)" : "STANDARD / NON RILEVATO", ImGui::GetIO().Framerate);
+
+            std::filesystem::path autostart_file = std::filesystem::path(std::getenv("HOME") ? std::getenv("HOME") : ".") / ".config/autostart/opensimwheel-ffb-control.desktop";
+            bool auto_boot = std::filesystem::exists(autostart_file);
+            if (ImGui::Checkbox(tr("Avvia con Linux (ridotto a icona)", "Start with Linux (minimized)", "Mit Linux starten (minimiert)", "Iniciar con Linux (minimizado)", "Demarrer avec Linux (reduit)"), &auto_boot)) {
+                std::error_code ec;
+                if (auto_boot) {
+                    std::filesystem::create_directories(autostart_file.parent_path(), ec);
+                    FILE* af = std::fopen(autostart_file.c_str(), "w");
+                    if (af) {
+                        std::fprintf(af, "[Desktop Entry]\nType=Application\nName=OpenSimWheel FFB Control\nExec=%s/.local/bin/osw_ffb_control --minimized\nIcon=opensimwheel-ffb-control\nTerminal=false\n", std::getenv("HOME") ? std::getenv("HOME") : "");
+                        std::fclose(af);
+                    }
+                } else {
+                    std::filesystem::remove(autostart_file, ec);
+                }
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton(tr("Copia Report", "Copy Report", "Bericht kopieren", "Copiar Informe", "Copier Rapport"))) {
+                std::string rep = engine.build_diagnostic_report(gain_pct, auto_pct, range_deg, damper_pct, friction_pct, spring_pct);
+                ImGui::SetClipboardText(rep.c_str());
             }
             ImGui::TreePop();
         }

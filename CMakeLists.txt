@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Alex (OpenSimWheel)
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.16)
-project(OpenSimWheelFFBControl VERSION 1.0.0 LANGUAGES CXX)
+project(OpenSimWheelFFBControl VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

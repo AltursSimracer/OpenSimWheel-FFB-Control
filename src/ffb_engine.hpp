@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "pd_centering.hpp"
+#include "manual_zero.hpp"
 
 namespace osw_ffb {
 
@@ -68,6 +70,7 @@ public:
     bool update_passive_effects(int damper_pct, int friction_pct, int spring_pct);
 
     bool run_test_effect(int test_type);
+    void set_manual_zero(bool reset_default = false);
     void stop_all_effects();
 
     bool save_profile(const std::string& profile_name, int gain, int autocenter, int range, int damper, int friction, int spring);
@@ -110,6 +113,8 @@ private:
     int eff_test_id_ = -1;
     float centering_prev_err_ = 0.0f;
     bool centering_active_ = false;
+    PdCenteringState pd_center_{};
+    ManualZeroState manual_zero_{};
     bool passive_suspended_ = false;
     int centering_ticks_ = 0;
 

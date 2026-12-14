@@ -625,47 +625,14 @@ bool FfbEngine::is_pidff_module_loaded() const {
 }
 
 std::string FfbEngine::build_diagnostic_report(int gain, int autocenter, int range, int damper, int friction, int spring) const {
-    std::string rep = "=== OpenSimWheel FFB Control v1.1.0 Diagnostic Report ===
-";
-    rep += std::string("Kernel PIDFF Module: ") + (is_pidff_module_loaded() ? "LOADED
-" : "NOT DETECTED
-");
-    rep += std::string("Virtual uinput Pedals: ") + (uinput_fd_ >= 0 ? "ACTIVE
-" : "OFF
-");
-    rep += "Settings: Gain=" + std::to_string(gain) + "% Auto=" + std::to_string(autocenter) + "% Range=" + std::to_string(range) + "
-";
+    std::string rep = "=== OpenSimWheel FFB Control v1.1.0 Diagnostic Report ===\n";
+    rep += std::string("Kernel PIDFF Module: ") + (is_pidff_module_loaded() ? "LOADED\n" : "NOT DETECTED\n");
+    rep += std::string("Virtual uinput Pedals: ") + (uinput_fd_ >= 0 ? "ACTIVE\n" : "OFF\n");
+    rep += "Settings: Gain=" + std::to_string(gain) + "% Auto=" + std::to_string(autocenter) + "% Range=" + std::to_string(range) + "\n";
     for (size_t i = 0; i < devices_.size(); ++i) {
         const auto& d = devices_[i];
-        rep += "  [" + std::to_string(i) + "] " + d.name + " (" + d.vid + ":" + d.pid + ") [" + d.event_path + "]
-";
+        rep += "  [" + std::to_string(i) + "] " + d.name + " (" + d.vid + ":" + d.pid + ") [" + d.event_path + "]\n";
     }
     return rep;
 }
-
-
-void FfbEngine::save_button_labels() const {
-    std::error_code ec;
-    fs::path dir = fs::path(std::getenv("HOME") ? std::getenv("HOME") : ".") / ".config/opensimwheel-ffb";
-    fs::create_directories(dir, ec);
-    std::ofstream out(dir / "button_labels.ini");
-    if (!out.is_open()) return;
-    for (int i = 0; i < 96; ++i) {
-        if (!button_labels[i].empty()) out << (i + 1) << "=" << button_labels[i] << "\n";
-    }
-}
-
-void FfbEngine::load_button_labels() {
-    fs::path p = fs::path(std::getenv("HOME") ? std::getenv("HOME") : ".") / ".config/opensimwheel-ffb/button_labels.ini";
-    std::ifstream in(p);
-    if (!in.is_open()) return;
-    std::string line;
-    while (std::getline(in, line)) {
-        size_t eq = line.find('=');
-        if (eq == std::string::npos) continue;
-        int num = std::atoi(trim_str(line.substr(0, eq)).c_str());
-        if (num >= 1 && num <= 96) button_labels[num - 1] = trim_str(line.substr(eq + 1));
-    }
-}
-
 } // namespace osw_ffb

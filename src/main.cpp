@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
         if (std::string(argv[i]) == "--minimized") start_minimized = true;
     }
     if (start_minimized) glfwWindowHint(GLFW_ICONIFIED, GLFW_TRUE);
-    GLFWwindow* window = glfwCreateWindow(880, 640, "OpenSimWheel FFB Control v1.1.0 — Linux Direct Drive & Wheel Manager", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(880, 640, "OpenSimWheel FFB Control v1.2.0 — Linux Direct Drive & Wheel Manager", nullptr, nullptr);
     if (!window) { glfwTerminate(); return 1; }
     glfwMakeContextCurrent(window);
     glfwSwapInterval(1);

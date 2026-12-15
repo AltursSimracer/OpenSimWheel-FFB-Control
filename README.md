@@ -4,6 +4,9 @@
   <img src="assets/osw_ffb_icon.svg" width="128" alt="OpenSimWheel FFB Control Logo"/>
 </p>
 
+
+[![Ko-fi](https://shields.io)](https://ko-fi.com) [![PayPal](https://shields.io)](https://paypal.me)
+
 **OpenSimWheel FFB Control** is a modern, ultra-lightweight native **C++20 & Dear ImGui** Force Feedback and Direct Drive Wheel Control Panel for **Linux** (Arch, Debian, Fedora, Ubuntu, Mint, SteamOS).
 
 Built directly on top of standard Linux kernel interfaces (`evdev`, `FF_GAIN`, `FF_AUTOCENTER`, `FF_SPRING`, `FF_DAMPER`, `FF_FRICTION`, `FF_PERIODIC`, and `hid-universal-pidff` `sysfs` range), it delivers instant hardware control and zero-latency live telemetry of your wheel, pedals, rotary encoders, hat switches, and button boxes — with zero Python/GTK overhead.
